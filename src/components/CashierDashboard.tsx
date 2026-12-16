@@ -16,6 +16,7 @@ import * as printerBridge from '../lib/printerBridge';
 import { printSaleSlip } from '../lib/escpos';
 import SearchableCategorySelect from './SearchableCategorySelect';
 import BarcodeScannerModal from './BarcodeScannerModal';
+import { findProductByCode } from '../lib/barcode';
 import UiSizeModal from './UiSizeModal';
 import CashierSalesHistory from './CashierSalesHistory';
 import { calculateTax } from '../utils/tax';
@@ -394,9 +395,7 @@ export default function CashierDashboard({ user, onLogout }: CashierDashboardPro
   }, [products, user.branch_id, user.branch_name]);
 
   const handleBarcodeScan = useCallback((barcode: string) => {
-    const match = branchProducts.find(p =>
-      p.barcode === barcode || p.sku === barcode
-    );
+    const match = findProductByCode<Product>(branchProducts, barcode);
     if (match) {
       const isTracked = isStockTracked(match);
       const availableStock = Number(match.stock) || 0;
@@ -490,9 +489,9 @@ export default function CashierDashboard({ user, onLogout }: CashierDashboardPro
     const matched = branchProducts.filter(p => {
       if (!p) return false;
 
-      const name = (p.name || '').toLowerCase();
-      const sku = (p.sku || '').toLowerCase();
-      const barcode = (p.barcode || '').toLowerCase();
+      const name = String(p.name ?? '').toLowerCase();
+      const sku = String(p.sku ?? '').toLowerCase();
+      const barcode = String(p.barcode ?? '').toLowerCase();
 
       const matchesSearch = !isSearching || (
         name.includes(query) ||
@@ -797,6 +796,14 @@ export default function CashierDashboard({ user, onLogout }: CashierDashboardPro
                       placeholder="Search products by name, SKU, or barcode..."
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key !== 'Enter') return;
+                        const match = findProductByCode<Product>(branchProducts, searchQuery);
+                        if (!match) return;
+                        e.preventDefault();
+                        addToCart(match);
+                        setSearchQuery('');
+                      }}
                       className="w-full pl-11 pr-4 py-2.5 bg-white border border-slate-200 rounded-2xl text-sm font-medium text-slate-900 focus:outline-none focus:border-gray-900 focus:ring-2 focus:ring-black/10 transition-all shadow-xs"
                     />
                   </div>

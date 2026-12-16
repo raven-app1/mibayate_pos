@@ -5,6 +5,7 @@ import { UserProfile, Branch, Product } from '../../types';
 import SearchableCategorySelect from '../SearchableCategorySelect';
 import FilterDrawer from '../FilterDrawer';
 import BarcodeScannerModal from '../BarcodeScannerModal';
+import { findProductByCode, normalizeCode } from '../../lib/barcode';
 import { useToast } from '../../utils/toast';
 
 interface ProductsTabProps {
@@ -49,12 +50,8 @@ export default function ProductsTab({
   const isOwner = user.role === 'owner';
 
   const handleBarcodeScan = (scannedCode: string) => {
-    const raw = (scannedCode || '').trim();
-    if (!raw) return;
-    const match = displayProducts.find(p =>
-      (p.barcode && p.barcode.trim().toLowerCase() === raw.toLowerCase()) ||
-      (p.sku && p.sku.trim().toLowerCase() === raw.toLowerCase())
-    );
+    if (!normalizeCode(scannedCode)) return;
+    const match = findProductByCode(displayProducts, scannedCode);
     if (match) {
       setShowScanner(false);
       openQuickRestock(match);
@@ -65,21 +62,14 @@ export default function ProductsTab({
   };
 
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      const val = productSearch.trim().toLowerCase();
-      if (val) {
-        const match = displayProducts.find(p =>
-          (p.barcode && p.barcode.trim().toLowerCase() === val) ||
-          (p.sku && p.sku.trim().toLowerCase() === val)
-        );
-        if (match) {
-          e.preventDefault();
-          openQuickRestock(match);
-          setProductSearch('');
-          setProductPage(1);
-          toast(`Found ${match.name} for restock.`, 'success');
-        }
-      }
+    if (e.key !== 'Enter') return;
+    const match = findProductByCode(displayProducts, productSearch);
+    if (match) {
+      e.preventDefault();
+      openQuickRestock(match);
+      setProductSearch('');
+      setProductPage(1);
+      toast(`Found ${match.name} for restock.`, 'success');
     }
   };
   const activeFilterCount = useMemo(() => {
@@ -105,9 +95,9 @@ export default function ProductsTab({
     const query = (productSearch || '').trim().toLowerCase();
     const list = displayProducts.filter(p => {
       if (!p) return false;
-      const name = (p.name || '').toLowerCase();
-      const sku = (p.sku || '').toLowerCase();
-      const barcode = (p.barcode || '').toLowerCase();
+      const name = String(p.name ?? '').toLowerCase();
+      const sku = String(p.sku ?? '').toLowerCase();
+      const barcode = String(p.barcode ?? '').toLowerCase();
       const category = p.category || '';
 
       const matchesSearch = !query ||

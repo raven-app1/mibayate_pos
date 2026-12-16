@@ -34,8 +34,8 @@ const randomSku = () => {
   return out;
 };
 
-const normalizeSku = (value?: string | null) => (value || '').trim().toUpperCase();
-const normalizeBarcode = (value?: string | null) => (value || '').trim();
+const normalizeSku = (value?: string | null) => String(value ?? '').trim().toUpperCase();
+const normalizeBarcode = (value?: string | null) => String(value ?? '').trim();
 
 export const checkBarcodeExistsInDb = async (barcode: string, branchIdOrExcludeId?: string | null, excludeId?: string): Promise<boolean> => {
   if (!supabase || !barcode) return false;
@@ -935,6 +935,13 @@ export const dbService = {
       }
       const rawUpdates = updates as Record<string, unknown>;
       const { stock: updateStock, branch_id: updateBranchId, branch_name: updateBranchName, stocks: updateStocks, ...catalogUpdates } = rawUpdates;
+
+      if (updates.sku !== undefined) {
+        catalogUpdates.sku = normalizeSku(updates.sku);
+      }
+      if (updates.barcode !== undefined) {
+        catalogUpdates.barcode = normalizeBarcode(updates.barcode);
+      }
 
       if (Object.keys(catalogUpdates).length > 0) {
         const { error } = await supabase

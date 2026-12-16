@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildEscPosReceipt, receiptRow, barcode, init, cut, separator } from './escpos';
+import { buildEscPosReceipt, receiptRow, barcode, normalizeBarcodeValue } from './escpos';
 import { SaleWithItems, BusinessProfile } from '../types';
 
 describe('escpos receipt', () => {
@@ -61,5 +61,10 @@ describe('escpos receipt', () => {
     expect(code[0]).toBe(0x1d); // GS
     expect(code[1]).toBe(0x68); // h
     expect(code[2]).toBe(50);
+  });
+
+  it('preserves printable ASCII for CODE128 while restricting CODE39', () => {
+    expect(normalizeBarcodeValue(' item_01:a ', 'CODE128')).toBe('item_01:a');
+    expect(normalizeBarcodeValue('item_01:a', 'CODE39')).toBe('ITEM01A');
   });
 });

@@ -589,6 +589,97 @@ describe('CashierDashboard multi-branch product stock isolation', () => {
   });
 });
 
+describe('CashierDashboard barcode normalization and keyboard-wedge Enter', () => {
+  const cashierUser: UserProfile = {
+    id: 'cashier-bc-1',
+    name: 'Barcode Tester',
+    email: 'bc@pos.com',
+    role: 'cashier',
+    branch_id: 'branch-1',
+    branch_name: 'Main Store',
+    created_at: new Date().toISOString()
+  };
+
+  const barcodeProducts: Product[] = [
+    {
+      id: 'prod-bc-1',
+      name: 'Cola Can',
+      sku: 'COL-01',
+      barcode: '888001',
+      price: 1000,
+      cost: 600,
+      stock: 10,
+      category: 'Drinks',
+      use_stock: true,
+      min_stock_level: 1,
+      created_at: ''
+    },
+    {
+      id: 'prod-bc-2',
+      name: 'Upc Snack',
+      sku: 'SNK-01',
+      barcode: '0012345678905',
+      price: 1500,
+      cost: 900,
+      stock: 10,
+      category: 'Snacks',
+      use_stock: true,
+      min_stock_level: 1,
+      created_at: ''
+    }
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(dbService.products.getAll).mockResolvedValue(barcodeProducts);
+    vi.mocked(dbService.business.get).mockResolvedValue({
+      name: 'Test Store',
+      currency: 'Ks',
+      tax_rate: 0
+    });
+    vi.mocked(dbService.sales.getAllWithItems).mockResolvedValue([]);
+    vi.mocked(dbService.saleDeleteRequests.getAll).mockResolvedValue([]);
+  });
+
+  it('matches padded codes and 12-digit UPC scans against stored 13-digit values', async () => {
+    render(<CashierDashboard user={cashierUser} onLogout={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Cola Can')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTitle('Scan barcode with camera'));
+    const scannerInput = screen.getByTestId('scanner-input');
+
+    fireEvent.change(scannerInput, { target: { value: ' 888001 ' } });
+    expect(screen.getByText('1 items selected')).toBeInTheDocument();
+
+    fireEvent.change(scannerInput, { target: { value: '012345678905' } });
+    expect(screen.getByText('2 items selected')).toBeInTheDocument();
+  });
+
+  it('adds matched barcode on Enter and leaves non-matching text search untouched', async () => {
+    render(<CashierDashboard user={cashierUser} onLogout={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Cola Can')).toBeInTheDocument();
+    });
+
+    const searchInput = screen.getByPlaceholderText('Search products by name, SKU, or barcode...') as HTMLInputElement;
+
+    fireEvent.change(searchInput, { target: { value: 'apple' } });
+    fireEvent.keyDown(searchInput, { key: 'Enter' });
+    expect(screen.getByText('0 items selected')).toBeInTheDocument();
+    expect(searchInput.value).toBe('apple');
+    expect(screen.queryByText(/No product found for barcode/i)).not.toBeInTheDocument();
+
+    fireEvent.change(searchInput, { target: { value: ' 888001 ' } });
+    fireEvent.keyDown(searchInput, { key: 'Enter' });
+    expect(screen.getByText('1 items selected')).toBeInTheDocument();
+    expect(searchInput.value).toBe('');
+  });
+});
+
 describe('CashierDashboard tax check / uncheck functionality', () => {
   const taxCashier: UserProfile = {
     id: 'cashier-tax-1',

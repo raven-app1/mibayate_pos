@@ -547,8 +547,12 @@ export function normalizeBarcodeValue(value: string, type: BarcodeType): string 
       const even = digits.length % 2 === 0 ? digits : digits.slice(0, -1);
       return even || '0000';
     }
+    case 'CODE128': {
+      const clean = String(value ?? '').replace(/[^\x20-\x7E]/g, '').trim();
+      return clean || '000000';
+    }
     default: {
-      const clean = (value || '000000').toUpperCase().replace(/[^A-Z0-9\-\. \/\+%]/g, '');
+      const clean = String(value ?? '000000').toUpperCase().replace(/[^A-Z0-9\-\. \/\+%]/g, '');
       return clean || '000000';
     }
   }
