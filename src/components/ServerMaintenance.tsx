@@ -119,8 +119,8 @@ export default function ServerMaintenance({ onRetry }: ServerMaintenanceProps) {
       <header className="shrink-0 px-6 pt-6 pb-4 safe-area-top">
         <div className="max-w-xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-amber-500/20 backdrop-blur-md rounded-2xl flex items-center justify-center border border-amber-500/30 shadow-lg shadow-amber-500/10">
-              <span className="font-black text-xl text-amber-400 leading-none">M</span>
+            <div className="w-10 h-10 bg-white/10 backdrop-blur-md rounded-2xl flex items-center justify-center border border-white/20 shadow-lg">
+              <span className="font-black text-xl text-white leading-none">M</span>
             </div>
             <div>
               <h1 className="text-base font-black text-white tracking-tight leading-tight">
@@ -133,12 +133,12 @@ export default function ServerMaintenance({ onRetry }: ServerMaintenanceProps) {
           </div>
 
           {/* Live Status Pill */}
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-500/15 border border-amber-500/30 backdrop-blur-md">
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 border border-white/20 backdrop-blur-md">
             <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-gray-300 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-white"></span>
             </span>
-            <span className="text-[11px] font-bold tracking-wide uppercase text-amber-300">
+            <span className="text-[11px] font-bold tracking-wide uppercase text-gray-200">
               Maintenance
             </span>
           </div>
@@ -150,12 +150,11 @@ export default function ServerMaintenance({ onRetry }: ServerMaintenanceProps) {
         {/* Glowing Icon Container */}
         <div className="flex flex-col items-center text-center">
           <div className="relative mb-6">
-            {/* Ambient background glow */}
-            <div className="absolute inset-0 bg-amber-500/20 rounded-full blur-2xl transform scale-150 animate-pulse" />
-            <div className="relative w-24 h-24 rounded-3xl bg-gradient-to-br from-amber-500/20 via-gray-800 to-gray-900 border border-amber-500/40 flex items-center justify-center shadow-2xl shadow-amber-500/10">
+            <div className="absolute inset-0 bg-white/10 rounded-full blur-2xl transform scale-150 animate-pulse" />
+            <div className="relative w-24 h-24 rounded-3xl bg-gradient-to-br from-white/15 via-gray-800 to-gray-900 border border-white/25 flex items-center justify-center shadow-2xl">
               <div className="relative">
-                <Server className="w-10 h-10 text-amber-400" />
-                <div className="absolute -bottom-2 -right-2 bg-amber-500 rounded-lg p-1 text-gray-950 shadow-md">
+                <Server className="w-10 h-10 text-white" />
+                <div className="absolute -bottom-2 -right-2 bg-white rounded-lg p-1 text-gray-950 shadow-md">
                   <Wrench className="w-4 h-4 animate-bounce" />
                 </div>
               </div>
@@ -166,7 +165,7 @@ export default function ServerMaintenance({ onRetry }: ServerMaintenanceProps) {
           <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight mb-1">
             Server Under Maintenance
           </h2>
-          <p className="text-sm font-semibold text-amber-400/90 mb-3">
+          <p className="text-sm font-semibold text-gray-300 mb-3">
             ဆာဗာ ပြုပြင်ထိန်းသိမ်းမှု လုပ်ဆောင်နေပါသည်
           </p>
           <p className="text-xs sm:text-sm text-gray-300 max-w-md leading-relaxed mb-6">
@@ -177,13 +176,13 @@ export default function ServerMaintenance({ onRetry }: ServerMaintenanceProps) {
           <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-3 text-left mb-6">
             {/* Card 1 */}
             <div className="bg-white/5 backdrop-blur-md rounded-2xl p-3.5 border border-white/10 flex items-start gap-3">
-              <div className="p-2 rounded-xl bg-amber-500/15 text-amber-400 shrink-0 mt-0.5">
+              <div className="p-2 rounded-xl bg-white/10 text-white shrink-0 mt-0.5">
                 <Activity className="w-4 h-4" />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-1">
                   <h3 className="text-xs font-bold text-white">System Status</h3>
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300">
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-white/10 text-gray-200">
                     In Progress
                   </span>
                 </div>
@@ -195,13 +194,13 @@ export default function ServerMaintenance({ onRetry }: ServerMaintenanceProps) {
 
             {/* Card 2 */}
             <div className="bg-white/5 backdrop-blur-md rounded-2xl p-3.5 border border-white/10 flex items-start gap-3">
-              <div className="p-2 rounded-xl bg-emerald-500/15 text-emerald-400 shrink-0 mt-0.5">
+              <div className="p-2 rounded-xl bg-white/10 text-white shrink-0 mt-0.5">
                 <ShieldCheck className="w-4 h-4" />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-1">
                   <h3 className="text-xs font-bold text-white">Data Safety</h3>
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300">
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-white/10 text-gray-200">
                     100% Secured
                   </span>
                 </div>
@@ -213,13 +212,13 @@ export default function ServerMaintenance({ onRetry }: ServerMaintenanceProps) {
 
             {/* Card 3 */}
             <div className="bg-white/5 backdrop-blur-md rounded-2xl p-3.5 border border-white/10 flex items-start gap-3">
-              <div className="p-2 rounded-xl bg-blue-500/15 text-blue-400 shrink-0 mt-0.5">
+              <div className="p-2 rounded-xl bg-white/10 text-white shrink-0 mt-0.5">
                 <HardDrive className="w-4 h-4" />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-1">
                   <h3 className="text-xs font-bold text-white">POS Terminal</h3>
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-blue-500/20 text-blue-300">
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-white/10 text-gray-200">
                     Paused
                   </span>
                 </div>
@@ -231,13 +230,13 @@ export default function ServerMaintenance({ onRetry }: ServerMaintenanceProps) {
 
             {/* Card 4 */}
             <div className="bg-white/5 backdrop-blur-md rounded-2xl p-3.5 border border-white/10 flex items-start gap-3">
-              <div className="p-2 rounded-xl bg-purple-500/15 text-purple-400 shrink-0 mt-0.5">
+              <div className="p-2 rounded-xl bg-white/10 text-white shrink-0 mt-0.5">
                 <Clock className="w-4 h-4" />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-1">
                   <h3 className="text-xs font-bold text-white">Estimated Time</h3>
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-purple-500/20 text-purple-300">
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-white/10 text-gray-200">
                     Soon
                   </span>
                 </div>
@@ -253,7 +252,7 @@ export default function ServerMaintenance({ onRetry }: ServerMaintenanceProps) {
             <button
               onClick={handleCheckStatus}
               disabled={isChecking}
-              className="w-full py-3.5 px-4 rounded-2xl bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-gray-950 font-bold text-sm tracking-wide flex items-center justify-center gap-2 shadow-lg shadow-amber-500/25 transition-all duration-150 active:scale-[0.98] disabled:opacity-75 disabled:cursor-not-allowed cursor-pointer"
+              className="w-full py-3.5 px-4 rounded-2xl bg-white hover:bg-gray-100 active:bg-gray-200 text-gray-950 font-bold text-sm tracking-wide flex items-center justify-center gap-2 shadow-lg transition-all duration-150 active:scale-[0.98] disabled:opacity-75 disabled:cursor-not-allowed cursor-pointer"
             >
               <RefreshCw
                 className={`w-4 h-4 text-gray-950 ${
@@ -270,14 +269,14 @@ export default function ServerMaintenance({ onRetry }: ServerMaintenanceProps) {
               <div
                 className={`p-3 rounded-xl text-xs font-medium flex items-center gap-2 border transition-all animate-fadeIn ${
                   checkResult.success
-                    ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
-                    : 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+                    ? 'bg-white/10 border-white/25 text-white'
+                    : 'bg-red-500/15 border-red-500/30 text-red-300'
                 }`}
               >
                 {checkResult.success ? (
-                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-white" />
                 ) : (
-                  <AlertTriangle className="w-4 h-4 shrink-0 text-amber-400" />
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-red-400" />
                 )}
                 <span>{checkResult.message}</span>
               </div>
@@ -288,13 +287,13 @@ export default function ServerMaintenance({ onRetry }: ServerMaintenanceProps) {
               <div className="flex items-center gap-1.5">
                 {isOnline ? (
                   <>
-                    <Wifi className="w-3.5 h-3.5 text-emerald-400" />
+                    <Wifi className="w-3.5 h-3.5 text-white" />
                     <span>Internet Connected</span>
                   </>
                 ) : (
                   <>
-                    <WifiOff className="w-3.5 h-3.5 text-rose-400" />
-                    <span className="text-rose-400">Offline</span>
+                    <WifiOff className="w-3.5 h-3.5 text-red-400" />
+                    <span className="text-red-400">Offline</span>
                   </>
                 )}
               </div>

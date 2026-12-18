@@ -44,7 +44,7 @@ export function loadLabelConfig(defaultStoreName?: string): LabelConfig {
         ...DEFAULT_LABEL_CONFIG,
         ...parsed,
         dpi: parsed.dpi === 300 ? 300 : 203,
-        labelAlign: 'left',
+        labelAlign: parsed.labelAlign === 'center' || parsed.labelAlign === 'right' ? parsed.labelAlign : 'left',
         labelOffsetX: typeof parsed.labelOffsetX === 'string' ? parsed.labelOffsetX : '0',
         storeName: (parsed.storeName && parsed.storeName !== 'My Retail Store') ? parsed.storeName : (defaultStoreName || DEFAULT_LABEL_CONFIG.storeName),
         layoutXY: {
@@ -72,9 +72,14 @@ export function computeLabelOffsetMm(config: {
   labelAlign?: 'left' | 'center' | 'right';
   labelOffsetX?: string;
 }): number {
+  const paperMm = parseFloat(config.paperWidth ?? '0');
+  const labelMm = parseFloat(config.labelWidth ?? '0');
+  const slack = Number.isFinite(paperMm) && Number.isFinite(labelMm) ? Math.max(0, paperMm - labelMm) : 0;
+  const align = config.labelAlign ?? 'left';
+  const baseOffset = align === 'center' ? slack / 2 : align === 'right' ? slack : 0;
   const parsedNudge = parseFloat(config.labelOffsetX ?? '0');
-  const nudge = isFinite(parsedNudge) ? Math.min(Math.max(parsedNudge, -20), 20) : 0;
-  return Math.max(0, Math.round(nudge * 10) / 10);
+  const nudge = Number.isFinite(parsedNudge) ? Math.min(Math.max(parsedNudge, -20), 20) : 0;
+  return Math.max(0, Math.round((baseOffset + nudge) * 10) / 10);
 }
 
 

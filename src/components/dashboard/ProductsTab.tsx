@@ -109,7 +109,8 @@ export default function ProductsTab({
       let matchesStock = true;
       const isTracked = p.use_stock !== false && (p.use_stock as unknown) !== 'false';
       const pStock = Number(p.stock) || 0;
-      const pMinStock = Number(p.min_stock_level) || 0;
+      const parsedMin = Number(p.min_stock_level);
+      const pMinStock = p.min_stock_level !== undefined && Number.isFinite(parsedMin) ? parsedMin : 5;
       if (stockFilter === 'Low Stock') {
         matchesStock = isTracked && pStock <= pMinStock && pStock > 0;
       } else if (stockFilter === 'Out of Stock') {
@@ -204,7 +205,7 @@ export default function ProductsTab({
       </div>
 
       {/* HORIZONTAL OUTLET / BRANCH SWITCHER */}
-      {branches.length > 0 && (
+      {isOwner && branches.length > 0 && (
         <div className="px-3.5 sm:px-5 py-2.5 bg-slate-50/80 border-b border-slate-200/80 flex items-center gap-2 overflow-x-auto no-scrollbar">
           <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider shrink-0 mr-1 flex items-center gap-1">
             <Building2 className="w-3.5 h-3.5 text-slate-400" /> Outlet:
@@ -264,7 +265,7 @@ export default function ProductsTab({
             </div>
           </div>
 
-          {branches.length > 0 && (
+          {isOwner && branches.length > 0 && (
             <div className="space-y-2 pt-2 border-t border-slate-100">
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1">
                 <Building2 className="w-3.5 h-3.5 text-slate-400" /> Branch
@@ -390,7 +391,7 @@ export default function ProductsTab({
                                 !isTracked
                                   ? 'text-slate-600'
                                   : isOutOfStock 
-                                    ? (otherBranchesWithStock.length > 0 ? 'text-amber-700' : 'text-red-600') 
+                                    ? (otherBranchesWithStock.length > 0 ? 'text-slate-600' : 'text-red-600') 
                                     : isLowStock 
                                       ? 'text-gray-900' 
                                       : 'text-gray-900'
@@ -544,9 +545,9 @@ export default function ProductsTab({
                                   !isTracked
                                     ? 'bg-slate-100 text-slate-600'
                                     : isOutOfStock 
-                                      ? (otherBranchesWithStock.length > 0 ? 'bg-amber-100 text-amber-900 font-bold' : 'bg-red-100 text-red-800') 
+                                      ? (otherBranchesWithStock.length > 0 ? 'bg-slate-200 text-slate-900 font-bold' : 'bg-red-100 text-red-800') 
                                       : isLowStock 
-                                        ? 'bg-amber-100 text-amber-900' 
+                                        ? 'bg-slate-200 text-slate-900' 
                                         : 'bg-gray-100 text-gray-900'
                                 }`}>
                                   {!isTracked ? 'Untracked' : `${prod.stock} ${prod.unit_name || 'pcs'}`}

@@ -1,5 +1,7 @@
 -- ============================================================
 -- Mibayate POS — Migration 013: Split Product Stock Table
+-- WARNING: Not safe to rerun on already-migrated databases.
+-- Apply migration 019 after historical migrations for current state.
 -- Restructures multi-branch inventory:
 -- 1. products: ONE row per product (shared attributes, no branch_id/stock)
 -- 2. product_stock: One row per (product_id, branch_id) holding quantity
@@ -145,6 +147,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS products_sku_unique_idx
   WHERE sku IS NOT NULL AND sku <> '';
 
 CREATE UNIQUE INDEX IF NOT EXISTS products_barcode_unique_idx
+  ON public.products (upper(trim(barcode)))
+  WHERE barcode IS NOT NULL AND trim(barcode) <> '';
+
 -- ── 5. Recreate clean RLS Policies for products & product_stock ──
 ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
 
@@ -180,6 +185,8 @@ DROP POLICY IF EXISTS "Authenticated users can read product_stock" ON public.pro
 CREATE POLICY "Authenticated users can read product_stock"
   ON public.product_stock FOR SELECT
   USING (true);
+
+DROP POLICY IF EXISTS "Authorized users can insert product_stock" ON public.product_stock;
 CREATE POLICY "Authorized users can insert product_stock"
   ON public.product_stock FOR INSERT
   WITH CHECK (

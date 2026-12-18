@@ -36,10 +36,16 @@ export const QuickRestockModal: React.FC<QuickRestockModalProps> = ({
       setErrorMsg(null);
       setIsSaving(false);
     }
-  }, [isOpen, product]);
+  }, [isOpen, product?.id]);
 
-  const newStock = product ? (product.stock || 0) + quantity : 0;
-  const lowStockLevel = product?.min_stock_level || 0;
+  const effectiveBranchId = selectedBranchId || defaultBranchId || (branches.length === 1 ? branches[0].id : '');
+  const branchStock = product
+    ? (effectiveBranchId && Array.isArray(product.stocks)
+        ? (product.stocks.find(st => st.branch_id === effectiveBranchId)?.quantity ?? 0)
+        : (product.stock ?? 0))
+    : 0;
+  const newStock = branchStock + quantity;
+  const lowStockLevel = product?.min_stock_level ?? 5;
 
   const handleSave = async () => {
     if (!product || isSaving) return;
@@ -66,7 +72,7 @@ export const QuickRestockModal: React.FC<QuickRestockModalProps> = ({
 
   if (!isOpen || !product) return null;
 
-  const isLowAfter = newStock > 0 && newStock <= lowStockLevel;
+  const isLowAfter = newStock <= lowStockLevel;
 
   return (
     <div className="fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center p-4 backdrop-blur-xs transition-opacity animate-fade-in">
@@ -99,7 +105,7 @@ export const QuickRestockModal: React.FC<QuickRestockModalProps> = ({
             <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-center">
               <p className="text-[10px] text-slate-500 uppercase font-bold tracking-wide">Current Stock</p>
               <p className="font-mono font-extrabold text-slate-900 text-xl mt-0.5">
-                {product.stock} <span className="text-xs font-bold text-slate-400">{product.unit_name || 'ခု'}</span>
+                {branchStock} <span className="text-xs font-bold text-slate-400">{product.unit_name || 'ခု'}</span>
               </p>
             </div>
             <div className="bg-gray-50 border border-gray-200 rounded-xl p-3 text-center">
@@ -174,13 +180,13 @@ export const QuickRestockModal: React.FC<QuickRestockModalProps> = ({
             </div>
           </div>
 
-          {isLowAfter && (
+          {!isLowAfter && (
             <div className="flex items-center gap-2 px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-[11px] text-gray-900 font-semibold">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               Great — this brings stock above the low-stock level ({lowStockLevel}).
             </div>
           )}
-          {!isLowAfter && (
+          {isLowAfter && (
             <div className="flex items-center gap-2 px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-[11px] text-gray-900 font-semibold">
               <AlertCircle className="w-4 h-4 shrink-0" />
               Still at or below the low-stock level ({lowStockLevel}).

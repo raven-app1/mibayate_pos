@@ -147,6 +147,7 @@ export const PrinterSettings: React.FC<PrinterSettingsProps> = ({ storeName }) =
           branch_name: 'Main Store',
           total_amount: 25000,
           discount: 0,
+          tax: 0,
           payment_method: 'cash',
           created_at: new Date().toISOString(),
           items: [

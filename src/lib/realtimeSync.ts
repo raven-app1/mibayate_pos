@@ -8,24 +8,37 @@ let realtimeChannel: any = null;
 let broadcastChannel: BroadcastChannel | null = null;
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 let isSyncing = false;
+let pendingSync = false;
+let pendingForce = false;
 let lastSyncTimestamp = 0;
 
 const DEFAULT_POLL_INTERVAL_MS = 45000;
 const DEBOUNCE_DELAY_MS = 600;
 const MIN_SYNC_INTERVAL_MS = 2500;
 
-const notifyListeners = (force = false) => {
-  const now = Date.now();
-  if (!force && now - lastSyncTimestamp < MIN_SYNC_INTERVAL_MS) {
-    return;
-  }
-
+const scheduleSyncRun = (delayMs: number, force: boolean) => {
+  if (force) pendingForce = true;
   if (debounceTimer) {
     clearTimeout(debounceTimer);
   }
 
   debounceTimer = setTimeout(async () => {
-    if (isSyncing) return;
+    debounceTimer = null;
+    if (isSyncing) {
+      pendingSync = true;
+      return;
+    }
+    const runForce = pendingForce;
+    pendingForce = false;
+    pendingSync = false;
+
+    const elapsed = Date.now() - lastSyncTimestamp;
+    if (!runForce && elapsed < MIN_SYNC_INTERVAL_MS) {
+      pendingSync = true;
+      scheduleSyncRun(MIN_SYNC_INTERVAL_MS - elapsed, false);
+      return;
+    }
+
     isSyncing = true;
     lastSyncTimestamp = Date.now();
     try {
@@ -41,8 +54,31 @@ const notifyListeners = (force = false) => {
       }));
     } finally {
       isSyncing = false;
+      if (pendingSync && listeners.size > 0) {
+        const nextForce = pendingForce;
+        pendingSync = false;
+        scheduleSyncRun(DEBOUNCE_DELAY_MS, nextForce);
+      }
     }
-  }, DEBOUNCE_DELAY_MS);
+  }, delayMs);
+};
+
+const notifyListeners = (force = false) => {
+  if (listeners.size === 0) return;
+  const elapsed = Date.now() - lastSyncTimestamp;
+  if (!force && elapsed < MIN_SYNC_INTERVAL_MS) {
+    pendingSync = true;
+    if (!debounceTimer && !isSyncing) {
+      scheduleSyncRun(MIN_SYNC_INTERVAL_MS - elapsed, false);
+    }
+    return;
+  }
+  if (isSyncing) {
+    pendingSync = true;
+    if (force) pendingForce = true;
+    return;
+  }
+  scheduleSyncRun(DEBOUNCE_DELAY_MS, force);
 };
 
 export const notifyDataChanged = (table?: string) => {
@@ -144,6 +180,13 @@ const startSyncEngine = () => {
 };
 
 const stopSyncEngine = () => {
+  if (debounceTimer) {
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
+  }
+  pendingSync = false;
+  pendingForce = false;
+
   if (pollTimer) {
     clearInterval(pollTimer);
     pollTimer = null;

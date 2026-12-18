@@ -165,10 +165,10 @@ export default function BranchesTab({
                     </span>
                     <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold flex items-center gap-1.5 border shadow-2xs ${
                       branch.is_active 
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80' 
+                        ? 'bg-slate-900 text-white border-slate-900' 
                         : 'bg-slate-50 text-slate-500 border-slate-200'
                     }`}>
-                      <span className={`w-1.5 h-1.5 rounded-full ${branch.is_active ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                      <span className={`w-1.5 h-1.5 rounded-full ${branch.is_active ? 'bg-white' : 'bg-slate-400'}`} />
                       <span>{branch.is_active ? 'Active' : 'Inactive'}</span>
                     </span>
                   </div>

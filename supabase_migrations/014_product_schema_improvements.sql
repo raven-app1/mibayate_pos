@@ -90,17 +90,21 @@ BEGIN
     -- Add temp column
     ALTER TABLE public.products ADD COLUMN updated_at_new TIMESTAMPTZ;
 
-    -- Try to parse existing text values; fall back to created_at or now()
-    UPDATE public.products
-    SET updated_at_new = CASE
-      WHEN updated_at IS NOT NULL AND updated_at <> '' THEN
-        COALESCE(
-          updated_at::timestamptz,
-          created_at,
-          timezone('Asia/Yangon', now())
-        )
-      ELSE COALESCE(created_at, timezone('Asia/Yangon', now()))
+    -- Try to parse existing text values safely; fall back to created_at or now()
+    CREATE OR REPLACE FUNCTION pg_temp.safe_to_timestamptz(val text, fallback timestamptz)
+    RETURNS timestamptz LANGUAGE plpgsql IMMUTABLE AS $fn$
+    BEGIN
+      IF val IS NULL OR btrim(val) = '' THEN
+        RETURN fallback;
+      END IF;
+      RETURN val::timestamptz;
+    EXCEPTION WHEN OTHERS THEN
+      RETURN fallback;
     END;
+    $fn$;
+
+    UPDATE public.products
+    SET updated_at_new = pg_temp.safe_to_timestamptz(updated_at, COALESCE(created_at, now()));
 
     -- Swap columns
     ALTER TABLE public.products DROP COLUMN updated_at;
@@ -108,7 +112,7 @@ BEGIN
 
     -- Set default for future rows
     ALTER TABLE public.products
-      ALTER COLUMN updated_at SET DEFAULT timezone('Asia/Yangon', now());
+      ALTER COLUMN updated_at SET DEFAULT now();
   END IF;
 END $$;
 
@@ -123,13 +127,21 @@ BEGIN
   ) THEN
     ALTER TABLE public.products ADD COLUMN expiry_date_new DATE;
 
-    -- Try to parse existing text dates; discard unparseable values
-    UPDATE public.products
-    SET expiry_date_new = CASE
-      WHEN expiry_date IS NOT NULL AND expiry_date <> '' THEN
-        expiry_date::date
-      ELSE NULL
+    -- Try to parse existing text dates safely; discard unparseable values
+    CREATE OR REPLACE FUNCTION pg_temp.safe_to_date(val text)
+    RETURNS date LANGUAGE plpgsql IMMUTABLE AS $fn$
+    BEGIN
+      IF val IS NULL OR btrim(val) = '' THEN
+        RETURN NULL;
+      END IF;
+      RETURN btrim(val)::date;
+    EXCEPTION WHEN OTHERS THEN
+      RETURN NULL;
     END;
+    $fn$;
+
+    UPDATE public.products
+    SET expiry_date_new = pg_temp.safe_to_date(expiry_date);
 
     ALTER TABLE public.products DROP COLUMN expiry_date;
     ALTER TABLE public.products RENAME COLUMN expiry_date_new TO expiry_date;

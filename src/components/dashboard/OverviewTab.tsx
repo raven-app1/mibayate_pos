@@ -7,7 +7,7 @@ import {
   ResponsiveContainer, LineChart, CartesianGrid, 
   XAxis, YAxis, Tooltip, Legend, Line 
 } from 'recharts';
-import { formatCurrency } from '../../utils/format';
+import { formatCurrency, toLocalDateKey, toLocalMonthKey, getSaleNetRevenue } from '../../utils/format';
 import { SaleWithItems, Product } from '../../types';
 
 interface SalesAnalytics {
@@ -60,7 +60,7 @@ export default function OverviewTab({
     let totalSalesCount = displaySales.length;
 
     displaySales.forEach(sale => {
-      totalRevenue += Number(sale.total_amount) || 0;
+      totalRevenue += getSaleNetRevenue(sale);
       (sale.items || []).forEach(item => {
         totalCost += (Number(item.unit_cost) || 0) * (Number(item.quantity) || 0);
       });
@@ -93,7 +93,7 @@ export default function OverviewTab({
       const daysList = Array.from({ length: daysCount }, (_, i) => {
         const d = new Date();
         d.setDate(d.getDate() - i);
-        return d.toISOString().split('T')[0];
+        return toLocalDateKey(d);
       }).reverse();
 
       const salesMapOverTime: { [key: string]: { revenue: number; profit: number; count: number } } = {};
@@ -102,20 +102,21 @@ export default function OverviewTab({
       });
 
       displaySales.forEach(sale => {
-        const dateStr = sale.created_at ? sale.created_at.split('T')[0] : '';
+        const dateStr = sale.created_at ? toLocalDateKey(sale.created_at) : '';
         if (salesMapOverTime[dateStr]) {
-          salesMapOverTime[dateStr].revenue += Number(sale.total_amount) || 0;
+          const netRev = getSaleNetRevenue(sale);
+          salesMapOverTime[dateStr].revenue += netRev;
           salesMapOverTime[dateStr].count += 1;
           let saleCost = 0;
           (sale.items || []).forEach(item => {
             saleCost += (Number(item.unit_cost) || 0) * (Number(item.quantity) || 0);
           });
-          salesMapOverTime[dateStr].profit += (Number(sale.total_amount) || 0) - saleCost;
+          salesMapOverTime[dateStr].profit += netRev - saleCost;
         }
       });
 
       salesOverTime = Object.entries(salesMapOverTime).map(([date, data]) => {
-        const formattedDate = new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        const formattedDate = new Date(`${date}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
         return {
           date: formattedDate,
           revenue: Number(data.revenue.toFixed(2)),
@@ -138,9 +139,12 @@ export default function OverviewTab({
       } else {
         const set = new Set<string>();
         displaySales.forEach(s => {
-          if (s.created_at) set.add(s.created_at.slice(0, 7));
+          if (s.created_at) {
+            const mKey = toLocalMonthKey(s.created_at);
+            if (mKey) set.add(mKey);
+          }
         });
-        const currentKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const currentKey = toLocalMonthKey(now);
         set.add(currentKey);
         monthsKeys = Array.from(set).sort();
         if (customStartMonth) monthsKeys = monthsKeys.filter(k => k >= customStartMonth);
@@ -153,15 +157,16 @@ export default function OverviewTab({
       });
 
       displaySales.forEach(sale => {
-        const mKey = sale.created_at ? sale.created_at.slice(0, 7) : '';
+        const mKey = sale.created_at ? toLocalMonthKey(sale.created_at) : '';
         if (salesMapOverTime[mKey]) {
-          salesMapOverTime[mKey].revenue += Number(sale.total_amount) || 0;
+          const netRev = getSaleNetRevenue(sale);
+          salesMapOverTime[mKey].revenue += netRev;
           salesMapOverTime[mKey].count += 1;
           let saleCost = 0;
           (sale.items || []).forEach(item => {
             saleCost += (Number(item.unit_cost) || 0) * (Number(item.quantity) || 0);
           });
-          salesMapOverTime[mKey].profit += (Number(sale.total_amount) || 0) - saleCost;
+          salesMapOverTime[mKey].profit += netRev - saleCost;
         }
       });
 

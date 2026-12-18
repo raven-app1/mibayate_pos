@@ -57,4 +57,20 @@ describe('usePosStore', () => {
     expect(state.products).toEqual(mockProducts);
     expect(state.isLoading).toBe(false);
   });
+
+  it('coalesces concurrent loadData calls and clears loading flag for non-silent callers', async () => {
+    let resolveProducts!: (value: any[]) => void;
+    (dbService.products.getAll as any).mockImplementation(
+      () => new Promise((resolve) => { resolveProducts = resolve; })
+    );
+
+    const p1 = usePosStore.getState().loadData(true);
+    const p2 = usePosStore.getState().loadData(false);
+    expect(usePosStore.getState().isLoading).toBe(true);
+    expect(dbService.products.getAll).toHaveBeenCalledTimes(1);
+
+    resolveProducts([]);
+    await Promise.all([p1, p2]);
+    expect(usePosStore.getState().isLoading).toBe(false);
+  });
 });

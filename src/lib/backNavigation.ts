@@ -91,6 +91,9 @@ export function startBackNavigation() {
 export function stopBackNavigation() {
   if (!started) return;
   started = false;
+  layers = [];
+  selfBacks = 0;
+  exitArmedUntil = 0;
   window.removeEventListener('popstate', handlePopState);
   window.removeEventListener('keydown', handleKeyDown);
 
@@ -114,6 +117,7 @@ function registerLayer(dismiss: () => void): Layer {
 }
 
 function releaseLayer(layer: Layer) {
+  if (!started) return;
   const index = layers.indexOf(layer);
   if (index === -1) return;
   layers.splice(index, 1);

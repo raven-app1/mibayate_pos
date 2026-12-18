@@ -12,7 +12,7 @@ import {
 } from 'recharts';
 import { dbService, isSupabaseConfigured, DEFAULT_BUSINESS_PROFILE, formatEmailWithDefaultDomain } from '../lib/supabase';
 import { Product, SaleWithItems, UserProfile, InventoryTransaction, SalesAnalytics, Branch, BusinessProfile, CashFlowEntry, CashFlowType, PaymentMethod, SaleDeleteRequest, UserRole } from '../types';
-import { formatCurrency, formatDisplayEmail } from '../utils/format';
+import { formatCurrency, formatDisplayEmail, sanitizeCsvCell, toLocalDateKey } from '../utils/format';
 import { useToast } from '../utils/toast';
 import { useBackDismiss, useBackTabHistory } from '../lib/backNavigation';
 import { SUPABASE_SCHEMA_SQL } from '../data/schemaSql';
@@ -115,14 +115,8 @@ export default function OwnerDashboard({ user, onLogout }: OwnerDashboardProps) 
   const [showBranchModal, setShowBranchModal] = useState(false);
   const [editingBranch, setEditingBranch] = useState<Branch | null>(null);
 
-  const [datePreset, setDatePreset] = useState('today');
-  
-  const [formError, setFormError] = useState<string | null>(null);
-  const [formSuccess, setFormSuccess] = useState<string | null>(null);
   // Guards modal form submits (product/cashier/branch) against double-clicks
   const [isSubmitting, setIsSubmitting] = useState(false);
-  // True while auto-generating a SKU / barcode for the new-product form
-  const [isGeneratingCodes, setIsGeneratingCodes] = useState(false);
 
   // Delete Confirmation Modal State
   const [deleteConfirm, setDeleteConfirm] = useState<{
@@ -134,8 +128,6 @@ export default function OwnerDashboard({ user, onLogout }: OwnerDashboardProps) 
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  // SQL Schema Modal State
-  const [showSqlModal, setShowSqlModal] = useState(false);
   const [copiedSql, setCopiedSql] = useState(false);
 
   // Barcode Printing Modal State
@@ -178,15 +170,6 @@ export default function OwnerDashboard({ user, onLogout }: OwnerDashboardProps) 
   };
 
   const handleExportCsv = () => {
-    const sanitizeCsvCell = (val: any): string => {
-      const str = val === null || val === undefined ? '' : String(val);
-      const escaped = str.replace(/"/g, '""');
-      if (/^[=+\-@\t\r]/.test(escaped)) {
-        return `"'${escaped}"`;
-      }
-      return `"${escaped}"`;
-    };
-
     const formatBarcodeCell = (val: any): string => {
       if (val === null || val === undefined) return '""';
       const str = String(val).trim();
@@ -199,14 +182,11 @@ export default function OwnerDashboard({ user, onLogout }: OwnerDashboardProps) 
       if (val === null || val === undefined) return '""';
       const str = String(val).trim();
       if (!str) return '""';
-      const escaped = str.replace(/"/g, '""');
       if (/^0\d+$/.test(str) || /^\d{10,}$/.test(str)) {
+        const escaped = str.replace(/"/g, '""');
         return `="""${escaped}"""`;
       }
-      if (/^[=+\-@\t\r]/.test(escaped)) {
-        return `"'${escaped}"`;
-      }
-      return `"${escaped}"`;
+      return sanitizeCsvCell(str);
     };
 
     const headers = [
@@ -215,7 +195,7 @@ export default function OwnerDashboard({ user, onLogout }: OwnerDashboardProps) 
       'Stock', 'Price Variant', 'Expiry Date', 'Updated Date', 'Barcode'
     ];
 
-    const rows = products.map(p => [
+    const rows = displayProducts.map(p => [
       formatIdCell(p.id || p.sku || ''),
       sanitizeCsvCell(p.name || ''),
       sanitizeCsvCell(p.image || 'null'),
@@ -225,11 +205,11 @@ export default function OwnerDashboard({ user, onLogout }: OwnerDashboardProps) 
       p.cost || 0,
       p.unit_amount || 1,
       p.price || 0,
-      sanitizeCsvCell(p.unit_name || 'ခု'),
+      sanitizeCsvCell(p.unit_name || 'pcs'),
       p.stock || 0,
       sanitizeCsvCell(p.price_variant || ''),
       sanitizeCsvCell(p.expiry_date || ''),
-      sanitizeCsvCell(p.updated_at || new Date().toLocaleString()),
+      sanitizeCsvCell(p.updated_at || new Date().toISOString()),
       formatBarcodeCell(p.barcode || '')
     ]);
 
@@ -238,7 +218,7 @@ export default function OwnerDashboard({ user, onLogout }: OwnerDashboardProps) 
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `inventory_export_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('download', `inventory_export_${toLocalDateKey(new Date())}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -483,8 +463,10 @@ export default function OwnerDashboard({ user, onLogout }: OwnerDashboardProps) 
 
   const filteredSalesForPerformance = useMemo(() => {
     return displaySales.filter(s => {
+      if ((perfStartDate || perfEndDate) && !s.created_at) return false;
       if (!s.created_at) return true;
       const saleDate = new Date(s.created_at);
+      if (Number.isNaN(saleDate.getTime())) return false;
       if (perfStartDate) {
         const start = new Date(`${perfStartDate}T00:00:00`);
         if (saleDate < start) return false;
@@ -499,10 +481,7 @@ export default function OwnerDashboard({ user, onLogout }: OwnerDashboardProps) 
 
   const cashierPerformanceList = useMemo(() => {
     return displayCashiers.filter(c => c.role !== 'manager').map(cashier => {
-      const cashierSales = filteredSalesForPerformance.filter(s => 
-        (s.cashier_id && s.cashier_id === cashier.id) ||
-        (s.cashier_name && s.cashier_name.trim().toLowerCase() === cashier.name.trim().toLowerCase())
-      );
+      const cashierSales = filteredSalesForPerformance.filter(s => s.cashier_id === cashier.id);
 
       const totalRevenue = cashierSales.reduce((sum, s) => sum + (s.total_amount || 0), 0);
       const totalTransactions = cashierSales.length;
@@ -632,15 +611,13 @@ export default function OwnerDashboard({ user, onLogout }: OwnerDashboardProps) 
   useBackDismiss(showCashierModal, () => setShowCashierModal(false));
   useBackDismiss(showBranchModal, () => setShowBranchModal(false));
   useBackDismiss(showBarcodeModal, () => setShowBarcodeModal(false));
-  useBackDismiss(showSqlModal, () => setShowSqlModal(false));
   useBackDismiss(showCsvModal, () => setShowCsvModal(false));
   useBackDismiss(restockProduct !== null, () => setRestockProduct(null));
   useBackDismiss(showCashFlowModal, () => setShowCashFlowModal(false));
   useBackDismiss(selectedCashierForHistory !== null, () => setSelectedCashierForHistory(null));
   useBackDismiss(deleteConfirm !== null, () => setDeleteConfirm(null));
 
-  // Back retraces visited tabs and stops at Overview.
-  useBackTabHistory(activeTab, setActiveTab, 'overview');
+  useBackTabHistory(activeTab, setActiveTab, user.role === 'manager' ? 'products' : 'overview');
 
   return (
     <div className="h-full w-full bg-gradient-to-br from-slate-50 to-slate-100/80 flex flex-col lg:flex-row overflow-hidden">
@@ -982,7 +959,7 @@ export default function OwnerDashboard({ user, onLogout }: OwnerDashboardProps) 
           ) : (
             <div>
             {/* OVERVIEW ANALYTICS TAB */}
-            {activeTab === 'overview' && (
+            {activeTab === 'overview' && user.role === 'owner' && (
               <OverviewTab 
                 displaySales={displaySales}
                 displayProducts={displayProducts}
@@ -1399,7 +1376,11 @@ export default function OwnerDashboard({ user, onLogout }: OwnerDashboardProps) 
                             max="100"
                             step="0.1"
                             value={businessForm.tax_rate ?? 5}
-                            onChange={(e) => setBusinessForm({ ...businessForm, tax_rate: parseFloat(e.target.value) || 0 })}
+                            onChange={(e) => {
+                              const raw = parseFloat(e.target.value);
+                              const clamped = Number.isFinite(raw) ? Math.min(100, Math.max(0, raw)) : 0;
+                              setBusinessForm({ ...businessForm, tax_rate: clamped });
+                            }}
                             className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs text-slate-900 focus:outline-none focus:border-gray-900"
                           />
                         </div>
@@ -1722,10 +1703,11 @@ export default function OwnerDashboard({ user, onLogout }: OwnerDashboardProps) 
           }}
           onSuccess={(savedProduct) => {
             if (savedProduct) {
+              const latestProducts = usePosStore.getState().products;
               setProducts(
                 editingProduct
-                  ? products.map(p => (p.id === savedProduct.id ? savedProduct : p))
-                  : [savedProduct, ...products.filter(p => p.id !== savedProduct.id)]
+                  ? latestProducts.map(p => (p.id === savedProduct.id ? savedProduct : p))
+                  : [savedProduct, ...latestProducts.filter(p => p.id !== savedProduct.id)]
               );
               if (user.role !== 'manager' && savedProduct.branch_id && selectedBranchId !== 'all' && selectedBranchId !== savedProduct.branch_id) {
                 setSelectedBranchId('all');
@@ -1765,85 +1747,6 @@ export default function OwnerDashboard({ user, onLogout }: OwnerDashboardProps) 
             toast(editingBranch ? 'Branch updated successfully!' : 'Branch created successfully!', 'success');
           }}
         />
-      )}
-
-      {/* SUPABASE SQL SCHEMA MODAL */}
-      {showSqlModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl shadow-premium-xl border border-slate-100 max-w-lg w-full max-h-[85vh] flex flex-col overflow-hidden animate-scale-in">
-            <div className="p-4 sm:p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
-              <div className="flex items-center space-x-2.5">
-                <div className="p-2 bg-black rounded-xl text-white shadow-xs">
-                  <Database className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-slate-900 text-sm">Supabase Database Setup SQL</h3>
-                  <p className="text-[10px] text-slate-500 font-medium">Run this script in Supabase Dashboard SQL Editor</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowSqlModal(false)}
-                className="text-slate-400 hover:text-slate-600 font-bold p-1 rounded-lg hover:bg-slate-100 transition-colors"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
-              <div className="p-3 bg-gray-50/80 border border-gray-100 rounded-xl space-y-1.5 text-gray-900">
-                <p className="font-bold text-xs flex items-center gap-1.5 text-gray-900">
-                  <Shield className="w-4 h-4 text-gray-900 shrink-0" />
-                  <span>How to apply to Supabase:</span>
-                </p>
-                <ol className="list-decimal list-inside space-y-1 text-[11px] text-gray-900 font-medium leading-relaxed pl-1">
-                  <li>Tap <strong>1-Tap Copy SQL</strong> or <strong>Download SQL File</strong> below.</li>
-                  <li>Open your <strong>Supabase Dashboard</strong> in browser: <a href="https://supabase.com/dashboard" target="_blank" rel="noreferrer" className="underline font-bold text-gray-900">supabase.com/dashboard</a></li>
-                  <li>Navigate to your project &apos;s <strong>SQL Editor</strong> tab (left sidebar icon with `&gt;_`).</li>
-                  <li>Paste this SQL code and tap <strong>Run</strong> (or press Ctrl/Cmd+Enter).</li>
-                </ol>
-              </div>
-
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">SQL Schema Code</span>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={handleCopySql}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shadow-2xs ${
-                      copiedSql
-                        ? 'bg-black text-white'
-                        : 'bg-black hover:bg-gray-800 text-white'
-                    }`}
-                  >
-                    {copiedSql ? <CheckCircle className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copiedSql ? 'Copied!' : '1-Tap Copy SQL'}</span>
-                  </button>
-                  <button
-                    onClick={handleDownloadSql}
-                    className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Download</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="relative">
-                <pre className="bg-slate-900 text-slate-100 p-3.5 rounded-xl text-[10px] font-mono overflow-x-auto max-h-60 leading-relaxed select-all">
-                  <code>{SUPABASE_SCHEMA_SQL}</code>
-                </pre>
-              </div>
-            </div>
-
-            <div className="p-3.5 bg-slate-50 border-t border-slate-100 flex justify-end">
-              <button
-                onClick={() => setShowSqlModal(false)}
-                className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold rounded-lg transition-colors"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
       )}
 
       {/* BARCODE PRINTING MODAL */}

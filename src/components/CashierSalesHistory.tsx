@@ -27,7 +27,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { SaleWithItems, SaleDeleteRequest, UserProfile, BusinessProfile } from '../types';
-import { formatCurrency, formatDate, formatDateShort, formatTime } from '../utils/format';
+import { formatCurrency, formatDate, formatDateShort, formatTime, matchesPaymentFilter, parseLocalDayStart, parseLocalDayEnd } from '../utils/format';
 import { exportSalesReportToXlsx } from '../utils/excelExport';
 import { useToast } from '../utils/toast';
 import { useBackDismiss } from '../lib/backNavigation';
@@ -46,7 +46,7 @@ interface CashierSalesHistoryProps {
 }
 
 type DatePreset = 'all' | 'today' | 'week' | 'month' | 'custom';
-type PaymentFilter = 'all' | 'cash' | 'kpay' | 'wavepay' | 'card';
+type PaymentFilter = 'all' | 'cash' | 'mobile' | 'kbzpay' | 'wavepay' | 'ayapay' | 'card' | 'other';
 type StatusFilter = 'all' | 'completed' | 'pending' | 'approved' | 'rejected';
 type SortOption = 'newest' | 'oldest' | 'amount_high' | 'amount_low';
 type ViewMode = 'table' | 'cards';
@@ -123,8 +123,17 @@ export default function CashierSalesHistory({
     const map = new Map<string, SaleDeleteRequest>();
     if (Array.isArray(deleteRequests)) {
       for (const req of deleteRequests) {
-        if (req && req.sale_id) {
-          map.set(req.sale_id, req);
+        const key = req?.sale_id || req?.original_sale_id;
+        if (!req || !key) continue;
+        const existing = map.get(key);
+        if (!existing) {
+          map.set(key, req);
+          continue;
+        }
+        const existingTime = new Date(existing.requested_at || 0).getTime();
+        const reqTime = new Date(req.requested_at || 0).getTime();
+        if (reqTime > existingTime) {
+          map.set(key, req);
         }
       }
     }
@@ -192,16 +201,10 @@ export default function CashierSalesHistory({
     }
 
     if (preset === 'custom') {
-      if (customStartDate) {
-        const start = new Date(customStartDate);
-        start.setHours(0, 0, 0, 0);
-        if (saleDate < start) return false;
-      }
-      if (customEndDate) {
-        const end = new Date(customEndDate);
-        end.setHours(23, 59, 59, 999);
-        if (saleDate > end) return false;
-      }
+      const start = parseLocalDayStart(customStartDate);
+      if (start && saleDate < start) return false;
+      const end = parseLocalDayEnd(customEndDate);
+      if (end && saleDate > end) return false;
       return true;
     }
 
@@ -230,19 +233,8 @@ export default function CashierSalesHistory({
         return false;
       }
 
-      if (paymentFilter !== 'all') {
-        const method = (sale.payment_method || '').toLowerCase();
-        if (paymentFilter === 'kpay') {
-          if (method !== 'kpay' && method !== 'kbzpay') return false;
-        } else if (paymentFilter === 'wavepay') {
-          if (method !== 'wavepay') return false;
-        } else if (paymentFilter === 'cash') {
-          if (method !== 'cash') return false;
-        } else if (paymentFilter === 'card') {
-          if (method !== 'card') return false;
-        } else if (method !== paymentFilter) {
-          return false;
-        }
+      if (paymentFilter !== 'all' && !matchesPaymentFilter(sale.payment_method, paymentFilter)) {
+        return false;
       }
 
       if (statusFilter !== 'all') {
@@ -317,9 +309,12 @@ export default function CashierSalesHistory({
   const getPaymentLabel = (filter: PaymentFilter) => {
     switch (filter) {
       case 'cash': return 'Cash';
-      case 'kpay': return 'KPay';
+      case 'mobile': return 'All Mobile';
+      case 'kbzpay': return 'KPay';
       case 'wavepay': return 'WavePay';
+      case 'ayapay': return 'AYAPay';
       case 'card': return 'Card';
+      case 'other': return 'Other';
       default: return filter;
     }
   };
@@ -1069,9 +1064,12 @@ export default function CashierSalesHistory({
               {[
                 { val: 'all', label: 'All' },
                 { val: 'cash', label: 'Cash' },
-                { val: 'kpay', label: 'KPay' },
+                { val: 'mobile', label: 'Mobile' },
+                { val: 'kbzpay', label: 'KPay' },
                 { val: 'wavepay', label: 'WavePay' },
+                { val: 'ayapay', label: 'AYAPay' },
                 { val: 'card', label: 'Card' },
+                { val: 'other', label: 'Other' },
               ].map((opt) => (
                 <button
                   key={opt.val}
@@ -1295,7 +1293,7 @@ export default function CashierSalesHistory({
                 {(() => {
                   const saleSubtotal = (selectedSale.items || []).reduce((sum, item) => sum + (Number(item?.total) || 0), 0);
                   const displaySubtotal = saleSubtotal > 0 ? saleSubtotal : (selectedSale.total_amount + (selectedSale.discount || 0));
-                  const saleTax = Math.max(0, Number((selectedSale.total_amount - (displaySubtotal - (selectedSale.discount || 0))).toFixed(2)));
+                  const saleTax = Math.max(0, Number(selectedSale.tax) || 0);
                   return (
                     <>
                       <div className="flex justify-between text-slate-600">

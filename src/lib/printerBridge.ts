@@ -7,7 +7,7 @@
  * - Web (normal browser dev / PWA): falls back to Web Bluetooth (BLE).
  */
 
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
 import { BluetoothSerial, BluetoothConnectionState } from '@shoerofi/capacitor-bluetooth-serial';
 import * as webBt from './bluetoothPrinter';
 
@@ -22,6 +22,8 @@ let nativeConnected = false;
 let nativeAddress = '';
 let nativeName = '';
 let disconnectCb: (() => void) | null = null;
+let nativeListenerHandle: PluginListenerHandle | null = null;
+let listenerGen = 0;
 
 function isNativeMode(): boolean {
   try {
@@ -101,16 +103,32 @@ export function getDeviceName(): string {
   return isNativeMode() ? nativeName : webBt.getPrinterName();
 }
 
+export function getDeviceAddress(): string {
+  return isNativeMode() ? nativeAddress : '';
+}
+
 /** Register a callback triggered when the printer disconnects. */
 export function onDisconnect(cb: () => void): void {
   disconnectCb = cb;
   if (isNativeMode()) {
+    const gen = ++listenerGen;
+    if (nativeListenerHandle) {
+      void nativeListenerHandle.remove();
+      nativeListenerHandle = null;
+    }
     void BluetoothSerial.addListener('onConnectionChange', ev => {
       if (ev.state === BluetoothConnectionState.DISCONNECTED || ev.state === BluetoothConnectionState.CONNECTION_FAILED) {
         nativeConnected = false;
         nativeAddress = '';
+        nativeName = '';
         disconnectCb?.();
       }
+    }).then(handle => {
+      if (gen !== listenerGen) {
+        void handle.remove();
+        return;
+      }
+      nativeListenerHandle = handle;
     });
   } else {
     webBt.onDisconnect(cb);
@@ -119,7 +137,13 @@ export function onDisconnect(cb: () => void): void {
 
 export function offDisconnect(): void {
   disconnectCb = null;
-  if (!isNativeMode()) {
+  listenerGen++;
+  if (isNativeMode()) {
+    if (nativeListenerHandle) {
+      void nativeListenerHandle.remove();
+      nativeListenerHandle = null;
+    }
+  } else {
     webBt.offDisconnect();
   }
 }

@@ -69,9 +69,9 @@ export default function ProductModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGeneratingCodes, setIsGeneratingCodes] = useState(false);
   const [isProductNameFocused, setIsProductNameFocused] = useState(false);
-  const [branchStockMap, setBranchStockMap] = useState<Record<string, number | string>>(() => {
+  const buildStockMap = () => {
     const initial: Record<string, number | string> = {};
-    branches.forEach(b => {
+    stockBranches.forEach(b => {
       const match = editingProduct?.stocks?.find(s => s.branch_id === b.id);
       if (match) {
         initial[b.id] = Number(match.quantity) || 0;
@@ -82,12 +82,17 @@ export default function ProductModal({
       }
     });
     const totalAssigned = Object.values(initial).reduce((sum: number, v: number | string) => sum + (Number(v) || 0), 0);
-    if (totalAssigned === 0 && editingProduct?.stock && branches[0]) {
-      const targetId = editingProduct.branch_id || branches[0].id;
-      initial[targetId] = Number(editingProduct.stock) || 0;
+    if (totalAssigned === 0 && editingProduct?.stock && stockBranches[0]) {
+      const preferred = stockBranches.find(b => b.id === editingProduct.branch_id) || stockBranches[0];
+      initial[preferred.id] = Number(editingProduct.stock) || 0;
     }
     return initial;
-  });
+  };
+  const [branchStockMap, setBranchStockMap] = useState<Record<string, number | string>>(buildStockMap);
+
+  useEffect(() => {
+    setBranchStockMap(buildStockMap());
+  }, [editingProduct?.id, stockBranches.map(b => b.id).join(',')]);
 
   const computedTotalStock = useMemo(() => {
     return Object.values(branchStockMap).reduce((sum: number, v: number | string) => sum + (Number(v) || 0), 0);
@@ -116,8 +121,10 @@ export default function ProductModal({
   const formValues = watch();
 
   useEffect(() => {
-    setValue('stock', computedTotalStock);
-  }, [computedTotalStock, setValue]);
+    if (branches.length > 0) {
+      setValue('stock', computedTotalStock);
+    }
+  }, [branches.length, computedTotalStock, setValue]);
 
   useEffect(() => {
     const errorKeys = Object.keys(errors);
@@ -186,7 +193,7 @@ export default function ProductModal({
         unit_name: (data.unit_name || 'pcs').trim(),
         stock: computedTotalStock,
         stocks: stocksList,
-        min_stock_level: Number(data.min_stock_level) || 5,
+        min_stock_level: Number.isFinite(Number(data.min_stock_level)) ? Math.max(0, Number(data.min_stock_level)) : 5,
         price_variant: (data.price_variant || 'Standard').trim(),
         expiry_date: data.expiry_date || null,
         branch_id: targetBranchId,
@@ -257,7 +264,7 @@ export default function ProductModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit(onSubmit, onError)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.defaultPrevented) e.preventDefault(); }} className="flex flex-col flex-1 overflow-hidden min-h-0 text-xs">
+        <form onSubmit={handleSubmit(onSubmit, onError)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.defaultPrevented && (e.target as HTMLElement).tagName !== 'TEXTAREA') e.preventDefault(); }} className="flex flex-col flex-1 overflow-hidden min-h-0 text-xs">
           <div ref={scrollRef} className="p-5 overflow-y-auto space-y-5 flex-1">
             {formError && (
               <div className="p-3 bg-red-50 border border-red-100 rounded-xl text-xs text-red-700 flex items-start space-x-1.5">
@@ -491,7 +498,7 @@ export default function ProductModal({
                           <input
                             type="number"
                             min="0"
-                            disabled={user.role === 'manager' && user.branch_id !== b.id}
+                            disabled={user.role === 'manager' && ownedBranch?.id !== b.id}
                             value={branchStockMap[b.id] ?? ''}
                             onFocus={(e) => {
                               if (e.target.value === '0') {

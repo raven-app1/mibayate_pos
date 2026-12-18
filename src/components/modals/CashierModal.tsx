@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { UserPlus, Edit2, AlertTriangle, CheckCircle } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Branch, UserProfile, UserRole } from '../../types';
+import { Branch, UserProfile } from '../../types';
 import { dbService, formatEmailWithDefaultDomain } from '../../lib/supabase';
 
 interface CashierModalProps {
@@ -26,7 +26,7 @@ export default function CashierModal({
       ? z.string().optional()
       : z.string().min(6, 'Password must be at least 6 characters long'),
     branch_id: z.string().min(1, 'Branch assignment is required'),
-    role: z.enum(['cashier', 'manager', 'owner'])
+    role: z.enum(['cashier', 'manager'])
   });
 
   type CashierFormData = z.infer<typeof cashierSchema>;
@@ -34,17 +34,26 @@ export default function CashierModal({
   const [formError, setFormError] = useState<string | null>(null);
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const { register, handleSubmit, formState: { errors } } = useForm<CashierFormData>({
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    };
+  }, []);
+
+  const { register, handleSubmit, watch, formState: { errors } } = useForm<CashierFormData>({
     resolver: zodResolver(cashierSchema),
     defaultValues: {
       name: editingCashier?.name || '',
       email: editingCashier?.email || '',
       password: '',
       branch_id: editingCashier?.branch_id || '',
-      role: editingCashier?.role || 'cashier'
+      role: editingCashier?.role === 'manager' ? 'manager' : 'cashier'
     }
   });
+  const selectedRole = watch('role');
+  const roleLabel = selectedRole === 'manager' ? 'Manager' : 'Cashier';
 
   useEffect(() => {
     const errorKeys = Object.keys(errors);
@@ -67,16 +76,12 @@ export default function CashierModal({
       if (editingCashier) {
         const updates: Partial<UserProfile> = {
           name: data.name,
-          email: formatEmailWithDefaultDomain(data.email),
           branch_id: data.branch_id || undefined,
           branch_name: assignedBranch ? assignedBranch.name : undefined,
           role: data.role
         };
-        if (data.password) {
-          updates.password = data.password;
-        }
         await dbService.auth.updateCashier(editingCashier.id, updates);
-        setFormSuccess('Staff credentials updated successfully!');
+        setFormSuccess(`${roleLabel} profile updated successfully!`);
       } else {
         await dbService.auth.addCashier(
           formatEmailWithDefaultDomain(data.email), 
@@ -86,10 +91,10 @@ export default function CashierModal({
           assignedBranch ? assignedBranch.name : undefined,
           data.role
         );
-        setFormSuccess('Cashier registered successfully!');
+        setFormSuccess(`${roleLabel} registered successfully!`);
       }
 
-      setTimeout(() => {
+      closeTimerRef.current = setTimeout(() => {
         onSuccess();
         onClose();
       }, 1000);
@@ -109,8 +114,8 @@ export default function CashierModal({
               {editingCashier ? <Edit2 className="w-5 h-5" /> : <UserPlus className="w-5 h-5" />}
             </div>
             <div>
-              <h3 className="font-extrabold text-slate-900 text-sm">{editingCashier ? 'Edit Cashier Account' : 'Register New Cashier'}</h3>
-              <p className="text-[10px] text-slate-400">{editingCashier ? 'Update cashier login credentials' : 'Create login credentials for store staff'}</p>
+              <h3 className="font-extrabold text-slate-900 text-sm">{editingCashier ? `Edit ${roleLabel} Account` : `Register New ${roleLabel}`}</h3>
+              <p className="text-[10px] text-slate-400">{editingCashier ? `Update ${roleLabel.toLowerCase()} profile and branch assignment` : 'Create login credentials for store staff'}</p>
             </div>
           </div>
           <button
@@ -163,17 +168,19 @@ export default function CashierModal({
             </div>
           </div>
 
-          <div>
-            <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-              Password {editingCashier && <span className="text-slate-400 lowercase">(Leave empty to keep current)</span>}
-            </label>
-            <input
-              type="password"
-              {...register('password')}
-              placeholder={editingCashier ? "Leave blank to keep current" : "Minimum 6 characters"}
-              className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-gray-900 font-medium"
-            />
-          </div>
+          {!editingCashier && (
+            <div>
+              <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                Password
+              </label>
+              <input
+                type="password"
+                {...register('password')}
+                placeholder="Minimum 6 characters"
+                className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-gray-900 font-medium"
+              />
+            </div>
+          )}
 
           <div>
             <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1">Assigned Branch Outlet</label>
@@ -206,7 +213,7 @@ export default function CashierModal({
               <span>🔑 Staff Login Info</span>
             </p>
             <p className="text-[10px] text-gray-900/90">
-              {editingCashier ? 'Update the staff login credentials.' : 'The staff will use their email and this custom password to log in.'}
+              {editingCashier ? 'Password resets are not available from this form. Staff can update their password after signing in.' : 'The staff member will use their username and password to log in.'}
             </p>
           </div>
 

@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { SaleWithItems, Branch, UserProfile } from '../types';
-import { formatCurrency } from '../utils/format';
+import { formatCurrency, matchesPaymentFilter, parseLocalDayStart, parseLocalDayEnd, toLocalDateKey, getSaleNetRevenue } from '../utils/format';
 import { useToast } from '../utils/toast';
 import { exportSalesReportToXlsx } from '../utils/excelExport';
 import { 
@@ -85,8 +85,9 @@ export default function SaleReportTab({ sales, branches, cashiers, currency, ini
         });
       } else if (dateFilter === 'yesterday') {
         const yDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-        const start = yDate.getTime();
-        const end = start + 86399999;
+        const yKey = toLocalDateKey(yDate);
+        const start = parseLocalDayStart(yKey)!.getTime();
+        const end = parseLocalDayEnd(yKey)!.getTime();
         result = result.filter(s => {
           const t = new Date(s.created_at).getTime();
           return t >= start && t <= end;
@@ -96,23 +97,23 @@ export default function SaleReportTab({ sales, branches, cashiers, currency, ini
         result = result.filter(s => new Date(s.created_at).getTime() >= start);
       } else if (dateFilter === 'last-month') {
         const start = new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime();
-        const end = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59).getTime();
+        const end = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999).getTime();
         result = result.filter(s => {
           const t = new Date(s.created_at).getTime();
           return t >= start && t <= end;
         });
       } else if (dateFilter === 'custom') {
-        const start = startDate ? new Date(startDate).getTime() : 0;
-        const end = endDate ? new Date(endDate).getTime() + 86399999 : Infinity;
+        const start = parseLocalDayStart(startDate)?.getTime() ?? 0;
+        const end = parseLocalDayEnd(endDate)?.getTime() ?? Infinity;
         result = result.filter(s => {
           const t = new Date(s.created_at).getTime();
-          return t >= start && t <= end;
+          return Number.isFinite(t) && t >= start && t <= end;
         });
       }
     }
 
     if (paymentFilter !== 'all') {
-      result = result.filter(s => s.payment_method === paymentFilter);
+      result = result.filter(s => matchesPaymentFilter(s.payment_method, paymentFilter));
     }
 
     if (branchFilter !== 'all') {
@@ -140,7 +141,7 @@ export default function SaleReportTab({ sales, branches, cashiers, currency, ini
     let rev = 0;
     let cost = 0;
     filteredSales.forEach(s => {
-      rev += Number(s.total_amount) || 0;
+      rev += getSaleNetRevenue(s);
       (s.items || []).forEach(it => {
         cost += (Number(it.unit_cost) || 0) * (Number(it.quantity) || 0);
       });

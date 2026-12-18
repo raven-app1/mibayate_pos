@@ -7,7 +7,7 @@ import {
   ResponsiveContainer, LineChart, CartesianGrid, 
   XAxis, YAxis, Tooltip, Legend, Line 
 } from 'recharts';
-import { formatCurrency } from '../../utils/format';
+import { formatCurrency, matchesBranchScope, parseLocalDayStart, parseLocalDayEnd, sanitizeCsvCell, toLocalDateKey } from '../../utils/format';
 import { UserProfile, Branch, CashFlowEntry, Sale, CashFlowType } from '../../types';
 
 import FilterDrawer from '../FilterDrawer';
@@ -87,27 +87,39 @@ export default function CashFlowTab({
         return d.getFullYear() === year && d.getMonth() === lastMonth;
       }
       case 'custom': {
-        if (!cfStartDate || !cfEndDate) return true;
-        const dateOnly = dateStr.slice(0, 10);
-        return dateOnly >= cfStartDate && dateOnly <= cfEndDate;
+        const start = parseLocalDayStart(cfStartDate)?.getTime() ?? -Infinity;
+        const end = parseLocalDayEnd(cfEndDate)?.getTime() ?? Infinity;
+        const t = d.getTime();
+        if (Number.isNaN(t)) return false;
+        return t >= start && t <= end;
       }
       default:
         return true;
     }
   };
 
+  const scopedCashFlowEntries = useMemo(
+    () => cashFlowEntries.filter(e => matchesBranchScope(e.branch_id, selectedBranchId)),
+    [cashFlowEntries, selectedBranchId]
+  );
+
+  const scopedSales = useMemo(
+    () => displaySales.filter(s => matchesBranchScope(s.branch_id, selectedBranchId)),
+    [displaySales, selectedBranchId]
+  );
+
   const cashFlowAnalytics = useMemo(() => {
-    const manual = cashFlowEntries.filter(e => isWithinCfRange(e.created_at));
+    const manual = scopedCashFlowEntries.filter(e => isWithinCfRange(e.created_at));
     const manualIn = manual.filter(e => e.type === 'income').reduce((s, e) => s + e.amount, 0);
     const manualOut = manual.filter(e => e.type === 'expense').reduce((s, e) => s + e.amount, 0);
 
-    const inRangeSales = displaySales.filter(s => isWithinCfRange(s.created_at));
+    const inRangeSales = scopedSales.filter(s => isWithinCfRange(s.created_at));
     const salesIn = inRangeSales.reduce((s, sale) => s + sale.total_amount, 0);
 
-    const today = new Date().toISOString().slice(0, 10);
-    const todayManualIn = manual.filter(e => e.type === 'income' && e.created_at.startsWith(today)).reduce((s, e) => s + e.amount, 0);
-    const todayManualOut = manual.filter(e => e.type === 'expense' && e.created_at.startsWith(today)).reduce((s, e) => s + e.amount, 0);
-    const todaySales = inRangeSales.filter(s => s.created_at.startsWith(today));
+    const today = toLocalDateKey(new Date());
+    const todayManualIn = manual.filter(e => e.type === 'income' && toLocalDateKey(e.created_at) === today).reduce((s, e) => s + e.amount, 0);
+    const todayManualOut = manual.filter(e => e.type === 'expense' && toLocalDateKey(e.created_at) === today).reduce((s, e) => s + e.amount, 0);
+    const todaySales = inRangeSales.filter(s => toLocalDateKey(s.created_at) === today);
     const todaySalesIn = todaySales.reduce((s, sale) => s + sale.total_amount, 0);
 
     const cashIn = manualIn + salesIn;
@@ -123,10 +135,9 @@ export default function CashFlowTab({
       manualCount: manual.length,
       saleCount: inRangeSales.length
     };
-  }, [cashFlowEntries, displaySales, cfRange, cfStartDate, cfEndDate]);
+  }, [scopedCashFlowEntries, scopedSales, cfRange, cfStartDate, cfEndDate]);
 
   const cashFlowDaily = useMemo(() => {
-    const dayMs = 24 * 60 * 60 * 1000;
     const now = new Date();
     const nowStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
 
@@ -148,15 +159,27 @@ export default function CashFlowTab({
       const year = now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear();
       startDate = new Date(year, lastMonth, 1).getTime();
       endDate = new Date(year, lastMonth + 1, 0).getTime();
-    } else if (cfRange === 'custom' && cfStartDate && cfEndDate) {
-      startDate = new Date(cfStartDate).getTime();
-      endDate = new Date(cfEndDate).getTime();
+    } else if (cfRange === 'custom' && (cfStartDate || cfEndDate)) {
+      const parsedStart = parseLocalDayStart(cfStartDate)?.getTime();
+      const parsedEnd = parseLocalDayEnd(cfEndDate)?.getTime();
+      if (parsedStart !== undefined) {
+        startDate = parsedStart;
+      } else {
+        const allDates = [...scopedCashFlowEntries.map(e => e.created_at), ...scopedSales.map(s => s.created_at)];
+        let earliest = parsedEnd ?? nowStart;
+        allDates.forEach(d => {
+          const t = parseLocalDayStart(toLocalDateKey(d))?.getTime();
+          if (t !== undefined && !Number.isNaN(t) && t < earliest) earliest = t;
+        });
+        startDate = earliest;
+      }
+      endDate = parsedEnd ?? nowStart;
     } else {
-      const allDates = [...cashFlowEntries.map(e => e.created_at), ...displaySales.map(s => s.created_at)];
+      const allDates = [...scopedCashFlowEntries.map(e => e.created_at), ...scopedSales.map(s => s.created_at)];
       let earliest = nowStart;
       allDates.forEach(d => {
-        const t = new Date(d.slice(0, 10)).getTime();
-        if (t < earliest) earliest = t;
+        const t = parseLocalDayStart(toLocalDateKey(d))?.getTime();
+        if (t !== undefined && !Number.isNaN(t) && t < earliest) earliest = t;
       });
       startDate = earliest;
       endDate = nowStart;
@@ -164,24 +187,22 @@ export default function CashFlowTab({
 
     const map: { [day: string]: { inflow: number; outflow: number; net: number } } = {};
     const currentDate = new Date(startDate);
+    currentDate.setHours(0, 0, 0, 0);
     while (currentDate.getTime() <= endDate) {
-      const yyyy = currentDate.getFullYear();
-      const mm = String(currentDate.getMonth() + 1).padStart(2, '0');
-      const dd = String(currentDate.getDate()).padStart(2, '0');
-      map[`${yyyy}-${mm}-${dd}`] = { inflow: 0, outflow: 0, net: 0 };
+      map[toLocalDateKey(currentDate)] = { inflow: 0, outflow: 0, net: 0 };
       currentDate.setDate(currentDate.getDate() + 1);
     }
 
-    cashFlowEntries.forEach(e => {
-      const day = e.created_at.slice(0, 10);
-      if (!map[day]) return;
+    scopedCashFlowEntries.forEach(e => {
+      const day = toLocalDateKey(e.created_at);
+      if (!day || !map[day]) return;
       if (e.type === 'income') map[day].inflow += e.amount;
       else map[day].outflow += e.amount;
     });
 
-    displaySales.forEach(sale => {
-      const day = sale.created_at.slice(0, 10);
-      if (!map[day]) return;
+    scopedSales.forEach(sale => {
+      const day = toLocalDateKey(sale.created_at);
+      if (!day || !map[day]) return;
       map[day].inflow += sale.total_amount;
     });
 
@@ -193,18 +214,18 @@ export default function CashFlowTab({
         outflow: Number(v.outflow.toFixed(2)),
         net: Number((v.inflow - v.outflow).toFixed(2))
       }));
-  }, [cashFlowEntries, displaySales, cfRange, cfStartDate, cfEndDate]);
+  }, [scopedCashFlowEntries, scopedSales, cfRange, cfStartDate, cfEndDate]);
 
   const cfCategoryBreakdown = useMemo(() => {
     const income: { [cat: string]: number } = {};
     const expense: { [cat: string]: number } = {};
 
-    cashFlowEntries.filter(e => isWithinCfRange(e.created_at)).forEach(e => {
+    scopedCashFlowEntries.filter(e => isWithinCfRange(e.created_at)).forEach(e => {
       const target = e.type === 'income' ? income : expense;
       target[e.category] = (target[e.category] || 0) + e.amount;
     });
 
-    displaySales.filter(s => isWithinCfRange(s.created_at)).forEach(sale => {
+    scopedSales.filter(s => isWithinCfRange(s.created_at)).forEach(sale => {
       income['POS Sales'] = (income['POS Sales'] || 0) + sale.total_amount;
     });
 
@@ -212,7 +233,7 @@ export default function CashFlowTab({
       income: Object.entries(income).map(([category, value]) => ({ category, value: Number(value.toFixed(2)) })).sort((a, b) => b.value - a.value),
       expense: Object.entries(expense).map(([category, value]) => ({ category, value: Number(value.toFixed(2)) })).sort((a, b) => b.value - a.value)
     };
-  }, [cashFlowEntries, displaySales, cfRange, cfStartDate, cfEndDate]);
+  }, [scopedCashFlowEntries, scopedSales, cfRange, cfStartDate, cfEndDate]);
 
   const cashFlowLedger = useMemo(() => {
     type LedgerRow = {
@@ -231,9 +252,8 @@ export default function CashFlowTab({
 
     const rows: LedgerRow[] = [];
 
-    cashFlowEntries.forEach(e => {
+    scopedCashFlowEntries.forEach(e => {
       if (!isWithinCfRange(e.created_at)) return;
-      if (selectedBranchId !== 'all' && e.branch_id !== selectedBranchId) return;
       if (cfTypeFilter !== 'all' && e.type !== cfTypeFilter) return;
       if (cfCategoryFilter !== 'All' && e.category !== cfCategoryFilter) return;
 
@@ -247,7 +267,7 @@ export default function CashFlowTab({
         title: e.title,
         amount: e.amount,
         payment_method: e.payment_method,
-        branch_name: e.branch_name,
+        branch_name: e.branch_name || (!e.branch_id ? 'Unassigned/Global' : undefined),
         notes: e.notes,
         performed_by: e.performed_by,
         created_at: e.created_at,
@@ -255,7 +275,7 @@ export default function CashFlowTab({
       });
     });
 
-    displaySales.forEach(sale => {
+    scopedSales.forEach(sale => {
       if (!isWithinCfRange(sale.created_at)) return;
       const matchType = (t: CashFlowType) => cfTypeFilter === 'all' || cfTypeFilter === t;
       const matchCat = (c: string) => cfCategoryFilter === 'All' || cfCategoryFilter === c;
@@ -278,29 +298,29 @@ export default function CashFlowTab({
     });
 
     return rows.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-  }, [cashFlowEntries, displaySales, selectedBranchId, cfRange, cfTypeFilter, cfCategoryFilter, cfSearch, cfStartDate, cfEndDate]);
+  }, [scopedCashFlowEntries, scopedSales, cfRange, cfTypeFilter, cfCategoryFilter, cfSearch, cfStartDate, cfEndDate]);
 
   const handleExportCashFlowCsv = () => {
     setIsCfExporting(true);
     try {
       const headers = ['Date', 'Type', 'Category', 'Title', 'Amount', 'Payment Method', 'Branch', 'Recorded By', 'Notes'];
       const rows = cashFlowLedger.map(r => [
-        new Date(r.created_at).toISOString(),
-        r.type,
-        `"${(r.category || '').replace(/"/g, '""')}"`,
-        `"${(r.title || '').replace(/"/g, '""')}"`,
+        sanitizeCsvCell(r.created_at),
+        sanitizeCsvCell(r.type),
+        sanitizeCsvCell(r.category || ''),
+        sanitizeCsvCell(r.title || ''),
         r.amount,
-        r.payment_method,
-        `"${(r.branch_name || '').replace(/"/g, '""')}"`,
-        `"${(r.performed_by || '').replace(/"/g, '""')}"`,
-        `"${(r.notes || '').replace(/"/g, '""')}"`
+        sanitizeCsvCell(r.payment_method),
+        sanitizeCsvCell(r.branch_name || ''),
+        sanitizeCsvCell(r.performed_by || ''),
+        sanitizeCsvCell(r.notes || '')
       ]);
       const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
       const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', `cash_flow_${new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute('download', `cash_flow_${toLocalDateKey(new Date())}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -580,28 +600,29 @@ export default function CashFlowTab({
                 type="monotone"
                 dataKey="inflow"
                 name="Cash Inflow"
-                stroke="#10b981"
+                stroke="#111827"
                 strokeWidth={2.5}
-                dot={{ r: 3, fill: '#10b981', stroke: '#ffffff', strokeWidth: 1 }}
-                activeDot={{ r: 6, fill: '#10b981', stroke: '#ffffff', strokeWidth: 2 }}
+                dot={{ r: 3, fill: '#111827', stroke: '#ffffff', strokeWidth: 1 }}
+                activeDot={{ r: 6, fill: '#111827', stroke: '#ffffff', strokeWidth: 2 }}
               />
               <Line
                 type="monotone"
                 dataKey="outflow"
                 name="Cash Outflow"
-                stroke="#ef4444"
+                stroke="#64748b"
                 strokeWidth={2.5}
-                dot={{ r: 3, fill: '#ef4444', stroke: '#ffffff', strokeWidth: 1 }}
-                activeDot={{ r: 6, fill: '#ef4444', stroke: '#ffffff', strokeWidth: 2 }}
+                strokeDasharray="4 4"
+                dot={{ r: 3, fill: '#64748b', stroke: '#ffffff', strokeWidth: 1 }}
+                activeDot={{ r: 6, fill: '#64748b', stroke: '#ffffff', strokeWidth: 2 }}
               />
               <Line
                 type="monotone"
                 dataKey="net"
                 name="Net Cash Flow"
-                stroke="#6366f1"
+                stroke="#334155"
                 strokeWidth={2.5}
-                dot={{ r: 3, fill: '#6366f1', stroke: '#ffffff', strokeWidth: 1 }}
-                activeDot={{ r: 6, fill: '#6366f1', stroke: '#ffffff', strokeWidth: 2 }}
+                dot={{ r: 3, fill: '#334155', stroke: '#ffffff', strokeWidth: 1 }}
+                activeDot={{ r: 6, fill: '#334155', stroke: '#ffffff', strokeWidth: 2 }}
               />
             </LineChart>
           </ResponsiveContainer>

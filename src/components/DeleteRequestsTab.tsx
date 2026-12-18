@@ -4,6 +4,7 @@ import { subscribeToDataChanges } from '../lib/realtimeSync';
 import { SaleDeleteRequest, Branch, UserProfile, SaleWithItems } from '../types';
 import { formatCurrency } from '../utils/format';
 import { useToast } from '../utils/toast';
+import { useBackDismiss } from '../lib/backNavigation';
 import { Search, Filter, RefreshCw, CheckCircle, XCircle, Clock, AlertTriangle, ChevronDown, ChevronUp, FileText, Check, X } from 'lucide-react';
 
 import FilterDrawer from './FilterDrawer';
@@ -42,6 +43,25 @@ export default function DeleteRequestsTab({ user, branches, selectedBranchId, on
   const [confirmRejectModal, setConfirmRejectModal] = useState<SaleDeleteRequest | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const closeApproveModal = () => {
+    if (!isProcessing) setConfirmApproveModal(null);
+  };
+  const closeRejectModal = () => {
+    if (isProcessing) return;
+    setConfirmRejectModal(null);
+    setRejectionReason('');
+  };
+
+  useBackDismiss(confirmApproveModal !== null, closeApproveModal);
+  useBackDismiss(confirmRejectModal !== null, closeRejectModal);
+
+  const getSaleRef = (req: SaleDeleteRequest) => req.original_sale_id || req.sale_id || '';
+  const getSaleRefLabel = (req: SaleDeleteRequest) => {
+    const ref = getSaleRef(req);
+    return ref ? `#${ref.slice(0, 8)}` : 'Legacy';
+  };
 
   const loadRequestsData = async (silent = false) => {
     if (!silent) setIsLoading(true);
@@ -52,10 +72,10 @@ export default function DeleteRequestsTab({ user, branches, selectedBranchId, on
       ]);
       setRequests(Array.isArray(allReqs) ? allReqs : []);
       setSales(Array.isArray(allSales) ? allSales : []);
-    } catch (err) {
+      setLoadError(null);
+    } catch (err: any) {
       console.error('Failed to load delete requests:', err);
-      setRequests([]);
-      setSales([]);
+      setLoadError(err?.message || 'Failed to load delete requests. Showing previous data.');
     } finally {
       if (!silent) setIsLoading(false);
     }
@@ -73,9 +93,9 @@ export default function DeleteRequestsTab({ user, branches, selectedBranchId, on
     if (!confirmApproveModal || isProcessing) return;
     setIsProcessing(true);
     try {
-      await dbService.saleDeleteRequests.approve(confirmApproveModal.id, user.name);
-      const saleIdLabel = confirmApproveModal.sale_id ? confirmApproveModal.sale_id.slice(0, 8) : 'N/A';
-      toast(`Delete request for Sale #${saleIdLabel} approved and items restored to inventory!`, 'success');
+      await dbService.saleDeleteRequests.approve(confirmApproveModal.id);
+      const saleIdLabel = getSaleRefLabel(confirmApproveModal);
+      toast(`Delete request for Sale ${saleIdLabel} approved and items restored to inventory!`, 'success');
       setConfirmApproveModal(null);
       await loadRequestsData();
       if (onDataChanged) onDataChanged();
@@ -90,8 +110,9 @@ export default function DeleteRequestsTab({ user, branches, selectedBranchId, on
     if (!confirmRejectModal || isProcessing) return;
     setIsProcessing(true);
     try {
-      await dbService.saleDeleteRequests.reject(confirmRejectModal.id, user.name, rejectionReason);
-      toast(`Delete request rejected.`, 'info');
+      await dbService.saleDeleteRequests.reject(confirmRejectModal.id, rejectionReason);
+      const saleIdLabel = getSaleRefLabel(confirmRejectModal);
+      toast(`Delete request for Sale ${saleIdLabel} rejected.`, 'info');
       setConfirmRejectModal(null);
       setRejectionReason('');
       await loadRequestsData();
@@ -111,7 +132,7 @@ export default function DeleteRequestsTab({ user, branches, selectedBranchId, on
       const matchesStatus = req.status === statusFilter;
       const q = searchQuery.toLowerCase().trim();
       const cashierName = req.cashier_name || '';
-      const saleId = req.sale_id || '';
+      const saleId = getSaleRef(req) || 'legacy';
       const reason = req.reason || '';
       const matchesSearch = !q || (
         cashierName.toLowerCase().includes(q) ||
@@ -288,15 +309,21 @@ export default function DeleteRequestsTab({ user, branches, selectedBranchId, on
           </div>
         ) : (
           <div className="space-y-3">
+            {loadError && (
+              <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>{loadError}</span>
+              </div>
+            )}
             {filteredRequests.map((req) => {
               if (!req) return null;
               const matchedSale = req.sale_id && Array.isArray(sales) ? sales.find(s => s && s.id === req.sale_id) : undefined;
               const saleItems = (matchedSale && matchedSale.items && matchedSale.items.length > 0) ? matchedSale.items : (req.items || []);
               const isExpanded = expandedRequestId === req.id;
-              const saleIdDisplay = req.sale_id ? req.sale_id.slice(0, 8) : 'N/A';
+              const saleIdDisplay = getSaleRefLabel(req);
 
               return (
-                <div key={req.id || Math.random().toString()} className="android-card p-3.5 sm:p-4 border border-slate-200/90 rounded-2xl bg-white space-y-3">
+                <div key={req.id} className="android-card p-3.5 sm:p-4 border border-slate-200/90 rounded-2xl bg-white space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center font-bold shrink-0 ${
@@ -310,7 +337,7 @@ export default function DeleteRequestsTab({ user, branches, selectedBranchId, on
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-mono font-extrabold text-slate-900 text-xs sm:text-sm">Sale #{saleIdDisplay}</span>
+                          <span className="font-mono font-extrabold text-slate-900 text-xs sm:text-sm">Sale {saleIdDisplay}</span>
                           <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                             req.status === 'pending' ? 'bg-slate-100 text-slate-800 border border-slate-200' :
                             req.status === 'approved' ? 'bg-slate-900 text-white' :
@@ -398,7 +425,7 @@ export default function DeleteRequestsTab({ user, branches, selectedBranchId, on
 
       {/* Approve Confirmation Modal */}
       {confirmApproveModal && (
-        <div className="bottom-sheet-overlay" onClick={() => setConfirmApproveModal(null)}>
+        <div className="bottom-sheet-overlay" onClick={closeApproveModal}>
           <div className="bottom-sheet" onClick={(e) => e.stopPropagation()}>
             <div className="pt-3 pb-2">
               <div className="pull-indicator" />
@@ -408,13 +435,13 @@ export default function DeleteRequestsTab({ user, branches, selectedBranchId, on
                 <CheckCircle className="w-4 h-4 text-slate-900" />
                 Confirm Approve Sale Deletion
               </h4>
-              <button onClick={() => setConfirmApproveModal(null)} className="p-2 text-slate-400 hover:text-slate-600 rounded-xl cursor-pointer">
+              <button onClick={closeApproveModal} disabled={isProcessing} className="p-2 text-slate-400 hover:text-slate-600 rounded-xl cursor-pointer disabled:opacity-50">
                 <X className="w-5 h-5" />
               </button>
             </div>
             <div className="p-4 space-y-4">
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1">
-                <p className="font-bold text-slate-900">Sale #{confirmApproveModal.sale_id ? confirmApproveModal.sale_id.slice(0, 8) : 'N/A'} — {formatCurrency(confirmApproveModal.total_amount)}</p>
+                <p className="font-bold text-slate-900">Sale {getSaleRefLabel(confirmApproveModal)} — {formatCurrency(confirmApproveModal.total_amount)}</p>
                 <p className="text-slate-500">Requested by {confirmApproveModal.cashier_name || 'Cashier'}</p>
                 {confirmApproveModal.reason && <p className="text-slate-600 italic">"{confirmApproveModal.reason}"</p>}
               </div>
@@ -426,8 +453,9 @@ export default function DeleteRequestsTab({ user, branches, selectedBranchId, on
 
               <div className="flex justify-end gap-2 pt-2">
                 <button
-                  onClick={() => setConfirmApproveModal(null)}
-                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl cursor-pointer"
+                  onClick={closeApproveModal}
+                  disabled={isProcessing}
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -446,7 +474,7 @@ export default function DeleteRequestsTab({ user, branches, selectedBranchId, on
 
       {/* Reject Modal */}
       {confirmRejectModal && (
-        <div className="bottom-sheet-overlay" onClick={() => setConfirmRejectModal(null)}>
+        <div className="bottom-sheet-overlay" onClick={closeRejectModal}>
           <div className="bottom-sheet" onClick={(e) => e.stopPropagation()}>
             <div className="pt-3 pb-2">
               <div className="pull-indicator" />
@@ -456,13 +484,13 @@ export default function DeleteRequestsTab({ user, branches, selectedBranchId, on
                 <XCircle className="w-4 h-4 text-red-500" />
                 Reject Sale Delete Request
               </h4>
-              <button onClick={() => setConfirmRejectModal(null)} className="p-2 text-slate-400 hover:text-slate-600 rounded-xl cursor-pointer">
+              <button onClick={closeRejectModal} disabled={isProcessing} className="p-2 text-slate-400 hover:text-slate-600 rounded-xl cursor-pointer disabled:opacity-50">
                 <X className="w-5 h-5" />
               </button>
             </div>
             <div className="p-4 space-y-4">
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1">
-                <p className="font-bold text-slate-900">Sale #{confirmRejectModal.sale_id ? confirmRejectModal.sale_id.slice(0, 8) : 'N/A'} — {formatCurrency(confirmRejectModal.total_amount)}</p>
+                <p className="font-bold text-slate-900">Sale {getSaleRefLabel(confirmRejectModal)} — {formatCurrency(confirmRejectModal.total_amount)}</p>
                 <p className="text-slate-500">Requested by {confirmRejectModal.cashier_name || 'Cashier'}</p>
               </div>
 
@@ -479,8 +507,9 @@ export default function DeleteRequestsTab({ user, branches, selectedBranchId, on
 
               <div className="flex justify-end gap-2 pt-2">
                 <button
-                  onClick={() => setConfirmRejectModal(null)}
-                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl cursor-pointer"
+                  onClick={closeRejectModal}
+                  disabled={isProcessing}
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>

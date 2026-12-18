@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Wallet, AlertTriangle, CheckCircle, ArrowUpRight, ArrowDownLeft, Check } from 'lucide-react';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { CashFlowEntry, Branch, UserProfile } from '../../types';
 import { dbService } from '../../lib/supabase';
+import { getDisplayCurrency } from '../../utils/format';
 
 interface CashFlowModalProps {
   user: UserProfile;
@@ -40,11 +41,18 @@ export default function CashFlowModal({
   const [formError, setFormError] = useState<string | null>(null);
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Helper to format ISO date string to datetime-local format
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    };
+  }, []);
+
   const formatDateTimeLocal = (dateString?: string) => {
     if (!dateString) return '';
     const date = new Date(dateString);
+    if (Number.isNaN(date.getTime())) return '';
     date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
     return date.toISOString().slice(0, 16);
   };
@@ -82,7 +90,13 @@ export default function CashFlowModal({
     setIsSubmitting(true);
 
     const selectedBranch = branches.find(b => b.id === data.branch_id);
-    const dateValue = data.date ? new Date(data.date).toISOString() : new Date().toISOString();
+    const parsedDate = data.date ? new Date(data.date) : null;
+    if (data.date && (!parsedDate || Number.isNaN(parsedDate.getTime()))) {
+      setFormError('Please enter a valid date and time.');
+      setIsSubmitting(false);
+      return;
+    }
+    const dateValue = parsedDate ? parsedDate.toISOString() : new Date().toISOString();
 
     try {
       const payload = {
@@ -106,7 +120,7 @@ export default function CashFlowModal({
         setFormSuccess('Cash flow entry recorded successfully!');
       }
 
-      setTimeout(() => {
+      closeTimerRef.current = setTimeout(() => {
         onSuccess();
         onClose();
       }, 1000);
@@ -192,7 +206,7 @@ export default function CashFlowModal({
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1">Amount (Ks) *</label>
+                <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1">Amount ({getDisplayCurrency()}) *</label>
                 <input
                   type="number"
                   step="0.01"

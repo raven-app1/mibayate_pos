@@ -60,4 +60,12 @@ describe('labelConfig defaults and persistence', () => {
     });
     expect(offset).toBe(0);
   });
+
+  it('preserves saved labelAlign and applies alignment offset', () => {
+    const loaded = loadLabelConfig();
+    saveLabelConfig({ ...loaded, labelAlign: 'center' });
+    expect(loadLabelConfig().labelAlign).toBe('center');
+    expect(computeLabelOffsetMm({ paperWidth: '72', labelWidth: '40', labelAlign: 'center', labelOffsetX: '0' })).toBe(16);
+    expect(computeLabelOffsetMm({ paperWidth: '72', labelWidth: '40', labelAlign: 'right', labelOffsetX: '0' })).toBe(32);
+  });
 });

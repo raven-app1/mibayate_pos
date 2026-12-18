@@ -23,13 +23,30 @@ export default function Auth({ onLoginSuccess }: AuthProps) {
     const vv = window.visualViewport;
     if (!vv) return;
 
-    const baseline = vv.height;
+    let baselineWidth = vv.width;
+    let baselineHeight = vv.height;
     const handleResize = () => {
-      setKeyboardOpen(vv.height < baseline * 0.75);
+      if (Math.abs(vv.width - baselineWidth) > 100 || vv.height > baselineHeight) {
+        baselineWidth = vv.width;
+        baselineHeight = vv.height;
+      }
+      setKeyboardOpen(vv.height < baselineHeight * 0.75);
+    };
+
+    const handleOrientation = () => {
+      setTimeout(() => {
+        baselineWidth = vv.width;
+        baselineHeight = vv.height;
+        setKeyboardOpen(false);
+      }, 200);
     };
 
     vv.addEventListener('resize', handleResize);
-    return () => vv.removeEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', handleOrientation);
+    return () => {
+      vv.removeEventListener('resize', handleResize);
+      window.removeEventListener('orientationchange', handleOrientation);
+    };
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -85,7 +102,7 @@ export default function Auth({ onLoginSuccess }: AuthProps) {
                   }`}
                 />
                 <span className="text-[10px] font-bold text-gray-300/80">
-                  {isSupabaseConfigured ? 'Connected to Cloud' : 'Offline Mode'}
+                  {isSupabaseConfigured ? 'Connected to Cloud' : 'Not Connected'}
                 </span>
               </div>
             </div>

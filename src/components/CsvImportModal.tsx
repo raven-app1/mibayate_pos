@@ -1,7 +1,188 @@
-import React, { useState } from 'react';
-import { Upload, X, FileSpreadsheet, Download, CheckCircle, AlertCircle, FileText, RefreshCw, Trash2 } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Upload, X, FileSpreadsheet, Download, CheckCircle, AlertCircle, RefreshCw } from 'lucide-react';
 import { Product } from '../types';
 import { useToast } from '../utils/toast';
+
+export function unwrapExcelTextLiteral(val: string): string {
+  const trimmed = String(val ?? '').trim();
+  const tripleMatch = /^="""((?:[^"]|"")*)"""$/.exec(trimmed);
+  if (tripleMatch) return tripleMatch[1].replace(/""/g, '"');
+  const singleMatch = /^="((?:[^"]|"")*)"$/.exec(trimmed);
+  if (singleMatch) return singleMatch[1].replace(/""/g, '"');
+  return trimmed;
+}
+
+function parseRfc4180Rows(rawInput: string): { rowNumber: number; cells: string[] }[] {
+  const text = rawInput.replace(/^\uFEFF/, '');
+  const rows: { rowNumber: number; cells: string[] }[] = [];
+  let currentRow: string[] = [];
+  let currentField = '';
+  let inQuotes = false;
+  let lineNum = 1;
+  let rowStartLine = 1;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (i + 1 < text.length && text[i + 1] === '"') {
+          currentField += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        if (ch === '\n') lineNum++;
+        else if (ch === '\r') {
+          if (i + 1 < text.length && text[i + 1] === '\n') i++;
+          lineNum++;
+          currentField += '\n';
+          continue;
+        }
+        currentField += ch;
+      }
+      continue;
+    }
+
+    if (ch === '"' && currentField.length === 0) {
+      inQuotes = true;
+    } else if (ch === ',') {
+      currentRow.push(currentField.trim());
+      currentField = '';
+    } else if (ch === '\r' || ch === '\n') {
+      if (ch === '\r' && i + 1 < text.length && text[i + 1] === '\n') i++;
+      currentRow.push(currentField.trim());
+      if (currentRow.some(cell => cell.length > 0)) {
+        rows.push({ rowNumber: rowStartLine, cells: currentRow });
+      }
+      currentRow = [];
+      currentField = '';
+      lineNum++;
+      rowStartLine = lineNum;
+    } else {
+      currentField += ch;
+    }
+  }
+
+  if (inQuotes) {
+    throw new Error(`Row ${rowStartLine}: Unterminated quoted field in CSV.`);
+  }
+
+  currentRow.push(currentField.trim());
+  if (currentRow.some(cell => cell.length > 0)) {
+    rows.push({ rowNumber: rowStartLine, cells: currentRow });
+  }
+  return rows;
+}
+
+function parseStrictNonNegativeNumber(raw: string, label: string, rowNumber: number, fallback: number, requirePositive = false, requireInteger = false): number {
+  const trimmed = raw.trim();
+  if (trimmed === '') return fallback;
+  if (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(trimmed)) {
+    throw new Error(`Row ${rowNumber}: Invalid ${label} "${trimmed}".`);
+  }
+  const num = Number(trimmed);
+  if (!Number.isFinite(num) || num < 0) {
+    throw new Error(`Row ${rowNumber}: ${label} must be a non-negative finite number, got "${trimmed}".`);
+  }
+  if (requirePositive && num <= 0) {
+    throw new Error(`Row ${rowNumber}: ${label} must be greater than zero, got "${trimmed}".`);
+  }
+  if (requireInteger && !Number.isInteger(num)) {
+    throw new Error(`Row ${rowNumber}: ${label} must be a whole integer, got "${trimmed}".`);
+  }
+  return num;
+}
+
+export function parseProductCsv(csvText: string): Partial<Product>[] {
+  const rows = parseRfc4180Rows(csvText);
+  if (rows.length < 2) {
+    throw new Error('CSV file is empty or missing data rows.');
+  }
+
+  const rawHeaders = rows[0].cells;
+  const headers = rawHeaders.map(h => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
+  const items: Partial<Product>[] = [];
+
+  for (let i = 1; i < rows.length; i++) {
+    const { rowNumber, cells: values } = rows[i];
+    const rowObj: Record<string, string> = {};
+
+    rawHeaders.forEach((origHeader, idx) => {
+      const key = headers[idx] || `col_${idx}`;
+      const val = values[idx] !== undefined ? values[idx] : '';
+      rowObj[key] = val;
+      rowObj[origHeader.toLowerCase().trim()] = val;
+    });
+
+    const getVal = (...keys: string[]): string => {
+      for (const k of keys) {
+        const normKey = k.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (rowObj[normKey] !== undefined && rowObj[normKey] !== '') {
+          return rowObj[normKey];
+        }
+        if (rowObj[k.toLowerCase()] !== undefined && rowObj[k.toLowerCase()] !== '') {
+          return rowObj[k.toLowerCase()];
+        }
+      }
+      return '';
+    };
+
+    const name = getVal('name', 'product name', 'item name', 'product');
+    if (!name) continue;
+
+    const rawId = getVal('id', 'sku', 'code');
+    const id = unwrapExcelTextLiteral(rawId) || Math.random().toString(36).substring(2, 12);
+    const image = getVal('image', 'img', 'photo') || null;
+    const description = getVal('description', 'desc', 'details') || '';
+    const category = getVal('category', 'cat', 'group') || 'General';
+    const useStockRaw = getVal('usestock', 'use stock', 'stock tracking');
+    const useStock = useStockRaw === '' ? true : useStockRaw.toLowerCase() === 'true' || useStockRaw === '1';
+
+    const purchasedPriceStr = getVal('purchasedprice', 'purchased price', 'cost', 'cost price', 'purchase price');
+    const cost = parseStrictNonNegativeNumber(purchasedPriceStr, 'Purchased Price', rowNumber, 0);
+
+    const unitAmountStr = getVal('unitamount', 'unit amount', 'qty per unit');
+    const unitAmount = parseStrictNonNegativeNumber(unitAmountStr, 'Unit Amount', rowNumber, 1, true);
+
+    const unitPriceStr = getVal('unitprice', 'unit price', 'price', 'selling price');
+    const price = parseStrictNonNegativeNumber(unitPriceStr, 'Unit Price', rowNumber, 0);
+
+    const unitName = getVal('unitname', 'unit name', 'unit', 'uom') || 'pcs';
+
+    const stockStr = getVal('stock', 'stock count', 'quantity', 'qty');
+    const stock = parseStrictNonNegativeNumber(stockStr, 'Stock', rowNumber, 0, false, true);
+
+    const priceVariant = getVal('pricevariant', 'price variant', 'variant');
+    const expiryDate = getVal('expirydate', 'expiry date', 'exp date', 'expiry');
+    const updatedDate = getVal('updateddate', 'updated date', 'updated at') || new Date().toISOString();
+    const rawBarcode = getVal('barcode', 'bar code', 'upc', 'ean');
+    const barcode = unwrapExcelTextLiteral(rawBarcode);
+
+    items.push({
+      id,
+      sku: id,
+      name,
+      image: image === 'null' ? null : image,
+      description,
+      category,
+      use_stock: useStock,
+      cost,
+      unit_amount: unitAmount,
+      price,
+      unit_name: unitName,
+      stock,
+      min_stock_level: 5,
+      price_variant: priceVariant,
+      expiry_date: expiryDate,
+      updated_at: updatedDate,
+      barcode,
+      created_at: new Date().toISOString()
+    });
+  }
+
+  return items;
+}
 
 interface CsvImportModalProps {
   isOpen: boolean;
@@ -28,158 +209,23 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
   const [selectedBranchId, setSelectedBranchId] = useState<string>(defaultBranchId);
   const [selectedBranchName, setSelectedBranchName] = useState<string>(defaultBranchName);
 
+  useEffect(() => {
+    if (isOpen) {
+      setSelectedBranchId(defaultBranchId);
+      setSelectedBranchName(defaultBranchName);
+    }
+  }, [isOpen, defaultBranchId, defaultBranchName]);
+
   const { toast } = useToast();
 
   if (!isOpen) return null;
-
-  // Function to parse CSV text into JS objects safely
-  const parseCSV = (csvText: string): Partial<Product>[] => {
-    const lines = csvText.split(/\r\n|\n/);
-    if (lines.length < 2) {
-      throw new Error('CSV file is empty or missing data rows.');
-    }
-
-    const splitCSVLine = (line: string): string[] => {
-      const result: string[] = [];
-      let current = '';
-      let inQuotes = false;
-
-      for (let i = 0; i < line.length; i++) {
-        const char = line[i];
-        if (char === '"') {
-          if (inQuotes && i + 1 < line.length && line[i + 1] === '"') {
-            current += '"';
-            i++;
-          } else {
-            inQuotes = !inQuotes;
-          }
-        } else if (char === "'" && !inQuotes) {
-          inQuotes = !inQuotes;
-        } else if (char === ',' && !inQuotes) {
-          result.push(current.trim());
-          current = '';
-        } else {
-          current += char;
-        }
-      }
-      result.push(current.trim());
-      return result.map(s => {
-        let val = s.trim();
-        if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-          val = val.slice(1, -1);
-        }
-        return val.trim();
-      });
-    };
-
-    const cleanCode = (val: string): string => {
-      if (!val) return '';
-      let s = String(val).trim();
-      if (s.startsWith('=')) {
-        s = s.slice(1).trim();
-      }
-      s = s.replace(/^["']+|["']+$/g, '').trim();
-      if (s.startsWith('=')) {
-        s = s.slice(1).trim().replace(/^["']+|["']+$/g, '').trim();
-      }
-      if (s.startsWith('\t')) {
-        s = s.slice(1).trim();
-      }
-      return s;
-    };
-
-    const rawHeaders = splitCSVLine(lines[0]);
-    const headers = rawHeaders.map(h => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
-
-    const items: Partial<Product>[] = [];
-
-    for (let i = 1; i < lines.length; i++) {
-      const lineStr = lines[i].trim();
-      if (!lineStr) continue;
-
-      const values = splitCSVLine(lineStr);
-      const rowObj: Record<string, string> = {};
-
-      rawHeaders.forEach((origHeader, idx) => {
-        const key = headers[idx] || `col_${idx}`;
-        rowObj[key] = values[idx] !== undefined ? values[idx] : '';
-        rowObj[origHeader.toLowerCase().trim()] = values[idx] !== undefined ? values[idx] : '';
-      });
-
-      const getVal = (...keys: string[]): string => {
-        for (const k of keys) {
-          const normKey = k.toLowerCase().replace(/[^a-z0-9]/g, '');
-          if (rowObj[normKey] !== undefined && rowObj[normKey] !== '') {
-            return rowObj[normKey];
-          }
-          if (rowObj[k.toLowerCase()] !== undefined && rowObj[k.toLowerCase()] !== '') {
-            return rowObj[k.toLowerCase()];
-          }
-        }
-        return '';
-      };
-
-      const name = getVal('name', 'product name', 'item name', 'product');
-      if (!name) continue;
-
-      const rawId = getVal('id', 'sku', 'code');
-      const id = cleanCode(rawId) || Math.random().toString(36).substring(2, 12);
-      const image = getVal('image', 'img', 'photo') || null;
-      const description = getVal('description', 'desc', 'details') || '';
-      const category = getVal('category', 'cat', 'group') || 'General';
-      const useStockRaw = getVal('usestock', 'use stock', 'stock tracking');
-      const useStock = useStockRaw === '' ? true : useStockRaw.toLowerCase() === 'true' || useStockRaw === '1';
-
-      const purchasedPriceStr = getVal('purchasedprice', 'purchased price', 'cost', 'cost price', 'purchase price');
-      const cost = parseFloat(purchasedPriceStr.replace(/[^0-9.]/g, '')) || 0;
-
-      const unitAmountStr = getVal('unitamount', 'unit amount', 'qty per unit');
-      const unitAmount = parseFloat(unitAmountStr.replace(/[^0-9.]/g, '')) || 1;
-
-      const unitPriceStr = getVal('unitprice', 'unit price', 'price', 'selling price');
-      const price = parseFloat(unitPriceStr.replace(/[^0-9.]/g, '')) || 0;
-
-      const unitName = getVal('unitname', 'unit name', 'unit', 'uom') || 'ခု';
-
-      const stockStr = getVal('stock', 'stock count', 'quantity', 'qty');
-      const stock = parseInt(stockStr.replace(/[^0-9-]/g, ''), 10) || 0;
-
-      const priceVariant = getVal('pricevariant', 'price variant', 'variant');
-      const expiryDate = getVal('expirydate', 'expiry date', 'exp date', 'expiry');
-      const updatedDate = getVal('updateddate', 'updated date', 'updated at') || new Date().toLocaleString();
-      const rawBarcode = getVal('barcode', 'bar code', 'upc', 'ean');
-      const barcode = cleanCode(rawBarcode);
-
-      items.push({
-        id,
-        sku: id,
-        name,
-        image: image === 'null' ? null : image,
-        description,
-        category,
-        use_stock: useStock,
-        cost,
-        unit_amount: unitAmount,
-        price,
-        unit_name: unitName,
-        stock,
-        min_stock_level: 5,
-        price_variant: priceVariant,
-        expiry_date: expiryDate,
-        updated_at: updatedDate,
-        barcode,
-        created_at: new Date().toISOString()
-      });
-    }
-
-    return items;
-  };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFile = e.target.files?.[0];
     if (selectedFile) {
       processFile(selectedFile);
     }
+    e.target.value = '';
   };
 
   const processFile = (fileToRead: File) => {
@@ -190,7 +236,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
     reader.onload = (event) => {
       try {
         const text = event.target?.result as string;
-        const items = parseCSV(text);
+        const items = parseProductCsv(text);
         if (items.length === 0) {
           setErrorMsg('No valid product rows were found in the CSV file.');
           toast('No valid product rows were found in the CSV file.', 'error');
@@ -260,7 +306,7 @@ m6eoqizkd5cek9,ခွက်ရိုက်ဘက်တံ,null,ခွက်ရ�
 lmo5ud6uyktfw6,MILL 27W C to lp,null,အားသွင်းကြိုး,KWT,true,4000,1,10000,ကြိုး,5,,,10:45:25 AM 21/07/2026,="6971604616598"
 enr7i62p8dwq4u,kailidi D20 135w ကြိုးခေါင်း,null,အားသွင်းကြိုး,KWT,true,6900,1,12000,ကြိုး,10,,,10:30:30 AM 21/07/2026,="000342"
 06qayhc5xubvqt,R 37 135W QC,null,အားသွင်းကြိုး,KWT,true,8200,1,20000,ကြိုး,10,,,10:15:08 AM 21/07/2026,="6920702726982"
-gamdvdstpnrqlk,R33 135w QC Adaptor ခေါင်းလွတ်,null,အားသွင်းကြိုး,KWT,true,6100,1,15000,ကြိုး,10,,,10:08:07 AM 21/07/2026,="6920702726982"`;
+gamdvdstpnrqlk,R33 135w QC Adaptor ခေါင်းလွတ်,null,အားသွင်းကြိုး,KWT,true,6100,1,15000,ကြိုး,10,,,10:08:07 AM 21/07/2026,="6920702726983"`;
 
     const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);

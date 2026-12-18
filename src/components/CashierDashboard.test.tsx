@@ -805,7 +805,8 @@ describe('CashierDashboard tax check / uncheck functionality', () => {
         0,
         taxCashier,
         { name: '', phone: '' },
-        50
+        50,
+        { applyTax: true, idempotencyKey: expect.any(String) }
       );
       // Receipt should show
       expect(screen.getByText('New Sale')).toBeInTheDocument();

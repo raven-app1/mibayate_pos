@@ -87,9 +87,11 @@ export interface Sale {
   branch_name?: string;
   total_amount: number;
   discount: number;
+  tax: number;
   payment_method: SalePaymentMethod;
   customer_name?: string;
   customer_phone?: string;
+  idempotency_key?: string;
   created_at: string;
 }
 
@@ -113,6 +115,7 @@ export type DeleteRequestStatus = 'pending' | 'approved' | 'rejected';
 export interface SaleDeleteRequest {
   id: string;
   sale_id?: string | null;
+  original_sale_id?: string | null;
   cashier_id: string;
   cashier_name: string;
   branch_id?: string;

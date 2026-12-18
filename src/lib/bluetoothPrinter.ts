@@ -107,11 +107,25 @@ export async function connect(): Promise<string> {
     throw new Error('Device does not support GATT');
   }
 
+  if (state.device && state.device !== device) {
+    state.device.removeEventListener('gattserverdisconnected', handleDisconnect);
+    if (state.device.gatt?.connected) {
+      state.device.gatt.disconnect();
+    }
+  }
+
   // Listen for disconnect
+  device.removeEventListener('gattserverdisconnected', handleDisconnect);
   device.addEventListener('gattserverdisconnected', handleDisconnect);
 
   // Connect to GATT server
-  const server = await device.gatt.connect();
+  let server: BluetoothRemoteGATTServer;
+  try {
+    server = await device.gatt.connect();
+  } catch (err) {
+    device.removeEventListener('gattserverdisconnected', handleDisconnect);
+    throw err;
+  }
 
   // Find a writable characteristic. Prefer scanning every accessible service so
   // printers that expose their data pipe on a non-standard service still work.
@@ -170,6 +184,7 @@ export async function connect(): Promise<string> {
   }
 
   if (!characteristic) {
+    device.removeEventListener('gattserverdisconnected', handleDisconnect);
     server.disconnect();
     const detail = seen.length
       ? ` Seen: ${[...new Set(seen)].join(', ')}.`
@@ -274,6 +289,9 @@ export function disconnect(): void {
 // ── Internal helpers ─────────────────────────────────────────────────────────
 
 function handleDisconnect(): void {
+  if (state.device) {
+    state.device.removeEventListener('gattserverdisconnected', handleDisconnect);
+  }
   state = {
     device: null,
     characteristic: null,

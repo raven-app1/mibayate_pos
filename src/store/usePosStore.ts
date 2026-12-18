@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { dbService } from '../lib/supabase';
+import { setDisplayCurrency } from '../utils/format';
 import { Product, SaleWithItems, UserProfile, InventoryTransaction, Branch, BusinessProfile, CashFlowEntry, SaleDeleteRequest } from '../types';
 
 interface PosStore {
@@ -28,6 +29,7 @@ interface PosStore {
 }
 
 let activeFetchPromise: Promise<void> | null = null;
+let activeFetchNeedsSpinnerClear = false;
 
 export const usePosStore = create<PosStore>((set) => ({
   products: [],
@@ -47,15 +49,23 @@ export const usePosStore = create<PosStore>((set) => ({
   setTransactions: (transactions) => set({ transactions }),
   setBranches: (branches) => set({ branches }),
   setDeleteRequests: (deleteRequests) => set({ deleteRequests }),
-  setBusinessProfile: (businessProfile) => set({ businessProfile }),
+  setBusinessProfile: (businessProfile) => {
+    setDisplayCurrency(businessProfile?.currency);
+    set({ businessProfile });
+  },
   setCashFlowEntries: (cashFlowEntries) => set({ cashFlowEntries }),
   setIsLoading: (isLoading) => set({ isLoading }),
   
   loadData: async (silent = false) => {
     if (activeFetchPromise) {
-      await activeFetchPromise;
+      if (!silent) {
+        activeFetchNeedsSpinnerClear = true;
+        set({ isLoading: true });
+      }
+      return activeFetchPromise;
     }
 
+    activeFetchNeedsSpinnerClear = !silent;
     if (!silent) {
       set({ isLoading: true });
     }
@@ -92,8 +102,11 @@ export const usePosStore = create<PosStore>((set) => ({
         if (branches.status === 'fulfilled') patch.branches = branches.value;
         else failed.push('branches');
 
-        if (businessProfile.status === 'fulfilled') patch.businessProfile = businessProfile.value || null;
-        else failed.push('business profile');
+        if (businessProfile.status === 'fulfilled') {
+          const profile = businessProfile.value || null;
+          setDisplayCurrency(profile?.currency);
+          patch.businessProfile = profile;
+        } else failed.push('business profile');
 
         if (cashFlowEntries.status === 'fulfilled') patch.cashFlowEntries = cashFlowEntries.value;
         else failed.push('cash flow');
@@ -110,9 +123,10 @@ export const usePosStore = create<PosStore>((set) => ({
         console.error('Failed to load dashboard data:', err);
         set({ loadError: 'Could not load dashboard data. Check your connection and try again.' });
       } finally {
-        if (!silent) {
+        if (activeFetchNeedsSpinnerClear) {
           set({ isLoading: false });
         }
+        activeFetchNeedsSpinnerClear = false;
         activeFetchPromise = null;
       }
     })();

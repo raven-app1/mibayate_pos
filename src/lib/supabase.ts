@@ -35,88 +35,89 @@ const randomSku = () => {
 };
 
 const normalizeSku = (value?: string | null) => String(value ?? '').trim().toUpperCase();
-const normalizeBarcode = (value?: string | null) => String(value ?? '').trim();
+const normalizeBarcode = (value?: string | null) => String(value ?? '').trim().toUpperCase();
 
-export const checkBarcodeExistsInDb = async (barcode: string, branchIdOrExcludeId?: string | null, excludeId?: string): Promise<boolean> => {
+const PAGE_SIZE = 1000;
+
+// ponytail: client fetchAllPages ceiling is ~10k rows per table; migrate to server-side pagination/date windows beyond that.
+async function fetchAllPages<T>(
+  fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: any }>
+): Promise<T[]> {
+  const results: T[] = [];
+  let from = 0;
+
+  while (true) {
+    const { data, error } = await fetchPage(from, from + PAGE_SIZE - 1);
+    if (error) throw error;
+    if (!data || data.length === 0) break;
+    results.push(...data);
+    if (data.length < PAGE_SIZE) break;
+    from += PAGE_SIZE;
+  }
+
+  return results;
+}
+
+const parseCachedUser = (raw: string | null, expectedUserId?: string): UserProfile | null => {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as UserProfile;
+    if (!parsed || typeof parsed !== 'object' || !parsed.id) return null;
+    if (expectedUserId && parsed.id !== expectedUserId) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+};
+
+export const checkBarcodeExistsInDb = async (barcode: string, excludeId?: string): Promise<boolean> => {
   if (!supabase || !barcode) return false;
-  const actualExcludeId = excludeId || (branchIdOrExcludeId && !branchIdOrExcludeId.startsWith('branch-') ? branchIdOrExcludeId : undefined);
-  try {
-    let query = supabase
-      .from('products')
-      .select('id')
-      .eq('barcode', normalizeBarcode(barcode));
-    if (actualExcludeId) {
-      query = query.neq('id', actualExcludeId);
-    }
-    const { data, error } = await query.limit(1);
-    if (error) throw error;
-    return !!(data && data.length > 0);
-  } catch (err) {
-    console.warn('checkBarcodeExistsInDb lookup failed:', err);
-    return false;
+  let query = supabase
+    .from('products')
+    .select('id')
+    .ilike('barcode', normalizeBarcode(barcode));
+  if (excludeId) {
+    query = query.neq('id', excludeId);
   }
+  const { data, error } = await query.limit(1);
+  if (error) throw error;
+  return !!(data && data.length > 0);
 };
 
-export const checkSkuExistsInDb = async (sku: string, branchIdOrExcludeId?: string | null, excludeId?: string): Promise<boolean> => {
+export const checkSkuExistsInDb = async (sku: string, excludeId?: string): Promise<boolean> => {
   if (!supabase || !sku) return false;
-  const actualExcludeId = excludeId || (branchIdOrExcludeId && !branchIdOrExcludeId.startsWith('branch-') ? branchIdOrExcludeId : undefined);
-  try {
-    let query = supabase
-      .from('products')
-      .select('id')
-      .ilike('sku', normalizeSku(sku));
-    if (actualExcludeId) {
-      query = query.neq('id', actualExcludeId);
-    }
-    const { data, error } = await query.limit(1);
-    if (error) throw error;
-    return !!(data && data.length > 0);
-  } catch (err) {
-    console.warn('checkSkuExistsInDb lookup failed:', err);
-    return false;
+  let query = supabase
+    .from('products')
+    .select('id')
+    .ilike('sku', normalizeSku(sku));
+  if (excludeId) {
+    query = query.neq('id', excludeId);
   }
+  const { data, error } = await query.limit(1);
+  if (error) throw error;
+  return !!(data && data.length > 0);
 };
+
 const collectProductCodes = async (excludeId?: string): Promise<{ skus: Set<string>; barcodes: Set<string> }> => {
   const skus = new Set<string>();
   const barcodes = new Set<string>();
 
   if (!supabase) return { skus, barcodes };
 
-  try {
-    let from = 0;
-    const pageSize = 1000;
-    let hasMore = true;
+  const rows = await fetchAllPages<{ id: string; sku: string | null; barcode: string | null }>((from, to) =>
+    supabase!
+      .from('products')
+      .select('id, sku, barcode')
+      .range(from, to)
+  );
 
-    while (hasMore) {
-      const { data, error } = await supabase
-        .from('products')
-        .select('id, sku, barcode')
-        .range(from, from + pageSize - 1);
-
-      if (error) throw error;
-
-      if (!data || data.length === 0) {
-        hasMore = false;
-        break;
-      }
-
-      data.forEach(row => {
-        if (excludeId && row.id === excludeId) return;
-        const sku = normalizeSku(row.sku);
-        const barcode = normalizeBarcode(row.barcode);
-        if (sku) skus.add(sku);
-        if (barcode) barcodes.add(barcode);
-      });
-
-      if (data.length < pageSize) {
-        hasMore = false;
-      } else {
-        from += pageSize;
-      }
-    }
-  } catch (err) {
-    console.warn('Product code lookup failed:', err);
-  }
+  rows.forEach(row => {
+    if (excludeId && row.id === excludeId) return;
+    const sku = normalizeSku(row.sku);
+    const barcode = normalizeBarcode(row.barcode);
+    if (sku) skus.add(sku);
+    if (barcode) barcodes.add(barcode);
+  });
 
   return { skus, barcodes };
 };
@@ -192,7 +193,7 @@ const mapProductWithStocks = (
   } as Product;
 };
 
-const generateUniqueBarcode = async (taken: Set<string>, excludeId?: string): Promise<string> => {
+const generateUniqueBarcode = async (taken: Set<string>, excludeId?: string, skipDbCheck = false): Promise<string> => {
   let highest = 0;
   taken.forEach(code => {
     if (!/^\d+$/.test(code)) return;
@@ -204,8 +205,7 @@ const generateUniqueBarcode = async (taken: Set<string>, excludeId?: string): Pr
   while (candidateNum <= BARCODE_MAX) {
     const candidateBarcode = String(candidateNum).padStart(BARCODE_LENGTH, '0');
     if (!taken.has(candidateBarcode)) {
-      const existsInDb = await checkBarcodeExistsInDb(candidateBarcode, excludeId);
-      if (!existsInDb) {
+      if (skipDbCheck || !(await checkBarcodeExistsInDb(candidateBarcode, excludeId))) {
         taken.add(candidateBarcode);
         return candidateBarcode;
       }
@@ -219,8 +219,7 @@ const generateUniqueBarcode = async (taken: Set<string>, excludeId?: string): Pr
     attempts++;
     const randomCandidate = Math.floor(100000 + Math.random() * 900000).toString();
     if (!taken.has(randomCandidate)) {
-      const existsInDb = await checkBarcodeExistsInDb(randomCandidate, excludeId);
-      if (!existsInDb) {
+      if (skipDbCheck || !(await checkBarcodeExistsInDb(randomCandidate, excludeId))) {
         taken.add(randomCandidate);
         return randomCandidate;
       }
@@ -233,14 +232,13 @@ const generateUniqueBarcode = async (taken: Set<string>, excludeId?: string): Pr
   return fallbackBarcode;
 };
 
-const generateUniqueSku = async (taken: Set<string>, excludeId?: string): Promise<string> => {
+const generateUniqueSku = async (taken: Set<string>, excludeId?: string, skipDbCheck = false): Promise<string> => {
   let attempts = 0;
   while (attempts < 100) {
     attempts++;
     const sku = randomSku();
     if (!taken.has(sku)) {
-      const existsInDb = await checkSkuExistsInDb(sku, excludeId);
-      if (!existsInDb) {
+      if (skipDbCheck || !(await checkSkuExistsInDb(sku, excludeId))) {
         taken.add(sku);
         return sku;
       }
@@ -278,18 +276,7 @@ export const formatEmailWithDefaultDomain = (input: string): string => {
 
 export const dbService = {
   auth: {
-    async login(email: string, arg2?: string | UserRole, arg3?: string): Promise<UserProfile> {
-      let role: UserRole | undefined = undefined;
-      let password: string | undefined = undefined;
-
-      if (arg2 === 'owner' || arg2 === 'cashier') {
-        role = arg2 as UserRole;
-        password = arg3;
-      } else {
-        password = arg2;
-        role = arg3 as UserRole | undefined;
-      }
-
+    async login(email: string, password?: string): Promise<UserProfile> {
       const cleanEmail = formatEmailWithDefaultDomain(email);
 
       if (!isSupabaseConfigured || !supabase) {
@@ -302,30 +289,26 @@ export const dbService = {
 
       const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
         email: cleanEmail,
-        password: password
+        password
       });
 
       if (authError) throw authError;
+      if (!authData.user?.id) {
+        throw new Error('Sign in succeeded but no user ID was returned.');
+      }
 
-      const { data, error } = await supabase
+      const { data: profile, error } = await supabase
         .from('profiles')
         .select('*')
-        .eq('email', cleanEmail)
+        .eq('id', authData.user.id)
         .maybeSingle();
 
       if (error) throw error;
 
-      let profile = data;
       if (!profile) {
-        const determinedRole: UserRole = role || (cleanEmail.includes('owner') ? 'owner' : cleanEmail.includes('manager') ? 'manager' : 'cashier');
-        profile = {
-          id: authData.user?.id || generateId(),
-          email: cleanEmail,
-          name: cleanEmail.split('@')[0],
-          role: determinedRole,
-          created_at: new Date().toISOString()
-        };
-        await supabase.from('profiles').insert(profile).select().maybeSingle();
+        localStorage.removeItem(CURRENT_USER_KEY);
+        await supabase.auth.signOut().catch(() => {});
+        throw new Error('Account profile not found. Please contact the store owner.');
       }
 
       localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(profile));
@@ -342,39 +325,41 @@ export const dbService = {
       try {
         const { data: { session } } = await supabase.auth.getSession();
 
-        if (session) {
-          const { data: profile } = await supabase
+        if (session?.user?.id) {
+          const { data: profile, error } = await supabase
             .from('profiles')
             .select('*')
-            .eq('email', session.user.email)
+            .eq('id', session.user.id)
             .maybeSingle();
-          if (profile) {
+          if (!error && profile) {
             localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(profile));
             return profile as UserProfile;
           }
-          if (userStr) return JSON.parse(userStr);
+          const cached = parseCachedUser(userStr, session.user.id);
+          if (cached) return cached;
           return null;
         }
 
         const { data: refreshData, error: refreshError } = await supabase.auth.refreshSession();
-        if (!refreshError && refreshData.session) {
-          const { data: profile } = await supabase
+        if (!refreshError && refreshData.session?.user?.id) {
+          const { data: profile, error } = await supabase
             .from('profiles')
             .select('*')
-            .eq('email', refreshData.session.user.email)
+            .eq('id', refreshData.session.user.id)
             .maybeSingle();
-          if (profile) {
+          if (!error && profile) {
             localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(profile));
             return profile as UserProfile;
           }
-          if (userStr) return JSON.parse(userStr);
+          const cached = parseCachedUser(userStr, refreshData.session.user.id);
+          if (cached) return cached;
           return null;
         }
 
         localStorage.removeItem(CURRENT_USER_KEY);
         return null;
       } catch {
-        return userStr ? JSON.parse(userStr) : null;
+        return null;
       }
     },
 
@@ -427,9 +412,13 @@ export const dbService = {
         }
       });
 
+      const normalizedEmail = formatEmailWithDefaultDomain(email);
       const { data: authData, error: authError } = await tempClient.auth.signUp({
-        email: formatEmailWithDefaultDomain(email),
+        email: normalizedEmail,
         password: staffPassword,
+        options: {
+          data: { name }
+        }
       });
 
       if (authError) throw authError;
@@ -438,39 +427,45 @@ export const dbService = {
         throw new Error('User creation returned no ID from Supabase Auth.');
       }
 
-      const newCashier: UserProfile = {
-        id: authData.user.id,
-        email: formatEmailWithDefaultDomain(email),
+      if (Array.isArray(authData.user.identities) && authData.user.identities.length === 0) {
+        throw new Error(`An account with email "${normalizedEmail}" already exists.`);
+      }
+
+      const assignedRole: UserRole = role === 'manager' ? 'manager' : 'cashier';
+      const profileUpdate = {
         name,
-        role,
-        branch_id,
-        branch_name,
-        created_at: new Date().toISOString()
+        role: assignedRole,
+        branch_id: branch_id || null,
+        branch_name: branch_name || null,
       };
 
-      let profileRes = await tempClient
+      const { data: updatedProfile, error: profileErr } = await supabase
         .from('profiles')
-        .upsert(newCashier)
+        .update(profileUpdate)
+        .eq('id', authData.user.id)
         .select()
         .single();
 
-      if (profileRes.error) {
-        profileRes = await supabase
-          .from('profiles')
-          .upsert(newCashier)
-          .select()
-          .single();
+      if (profileErr) {
+        const { error: cleanupErr } = await supabase.rpc('delete_user_account', { target_user_id: authData.user.id });
+        if (cleanupErr) {
+          console.error('Failed to clean up auth user after profile update error:', cleanupErr);
+        }
+        throw profileErr;
       }
 
-      if (profileRes.error) throw profileRes.error;
+      if (!authData.session) {
+        notifyDataChanged('profiles');
+        throw new Error(`Account created for "${normalizedEmail}" and is awaiting email confirmation before sign-in.`);
+      }
 
       notifyDataChanged('profiles');
-      return profileRes.data || newCashier;
+      return updatedProfile as UserProfile;
     },
 
     async updateCashier(id: string, updates: Partial<UserProfile>): Promise<UserProfile> {
       if (!supabase) throw new Error('Supabase not configured.');
-      const { password, ...profileUpdates } = updates;
+      const { password: _password, ...profileUpdates } = updates;
       const { data, error } = await supabase
         .from('profiles')
         .update(profileUpdates)
@@ -484,22 +479,8 @@ export const dbService = {
 
     async deleteCashier(id: string): Promise<void> {
       if (!supabase) throw new Error('Supabase not configured.');
-      try {
-        await supabase.from('sales').update({ cashier_id: null }).eq('cashier_id', id);
-      } catch (e) {
-        console.warn('Could not unlink sales cashier_id before delete:', e);
-      }
-      try {
-        await supabase.from('sale_delete_requests').update({ cashier_id: null }).eq('cashier_id', id);
-      } catch (e) {
-        console.warn('Could not unlink sale_delete_requests cashier_id before delete:', e);
-      }
-
       const { error } = await supabase.rpc('delete_user_account', { target_user_id: id });
-      if (error) {
-        const fallbackRes = await supabase.from('profiles').delete().eq('id', id);
-        if (fallbackRes.error) throw fallbackRes.error;
-      }
+      if (error) throw error;
       notifyDataChanged('profiles');
     }
   },
@@ -545,39 +526,12 @@ export const dbService = {
       return data;
     },
 
-    async delete(id: string): Promise<void> {
+    async delete(id: string, reassignBranchId?: string): Promise<void> {
       if (!supabase) throw new Error('Supabase not configured.');
-      try {
-        await supabase.from('profiles').update({ branch_id: null, branch_name: null }).eq('branch_id', id);
-      } catch (err) {
-        console.warn('profiles branch unlink warning:', err);
-      }
-      try {
-        await supabase.from('product_stock').delete().eq('branch_id', id);
-      } catch (err) {
-        console.warn('product_stock delete warning:', err);
-      }
-      try {
-        await supabase.from('sales').update({ branch_id: null, branch_name: null }).eq('branch_id', id);
-      } catch (err) {
-        console.warn('sales branch unlink warning:', err);
-      }
-      try {
-        await supabase.from('inventory_transactions').update({ branch_id: null, branch_name: null }).eq('branch_id', id);
-      } catch (err) {
-        console.warn('inventory_transactions branch unlink warning:', err);
-      }
-      try {
-        await supabase.from('cash_flow').update({ branch_id: null, branch_name: null }).eq('branch_id', id);
-      } catch (err) {
-        console.warn('cash_flow branch unlink warning:', err);
-      }
-      try {
-        await supabase.from('sale_delete_requests').update({ branch_id: null, branch_name: null }).eq('branch_id', id);
-      } catch (err) {
-        console.warn('sale_delete_requests branch unlink warning:', err);
-      }
-      const { error } = await supabase.from('branches').delete().eq('id', id);
+      const { error } = await supabase.rpc('delete_branch', {
+        p_branch_id: id,
+        p_reassign_branch_id: reassignBranchId || null
+      });
       if (error) throw error;
       notifyDataChanged('branches');
       notifyDataChanged('product_stock');
@@ -588,21 +542,16 @@ export const dbService = {
   productStocks: {
     async getAll(): Promise<ProductStock[]> {
       if (!supabase) throw new Error('Supabase not configured.');
-      const { data, error } = await supabase
-        .from('product_stock')
-        .select('*');
-      if (error) throw error;
-      return data || [];
+      return fetchAllPages<ProductStock>((from, to) =>
+        supabase!.from('product_stock').select('*').range(from, to)
+      );
     },
 
     async getByBranch(branchId: string): Promise<ProductStock[]> {
       if (!supabase) throw new Error('Supabase not configured.');
-      const { data, error } = await supabase
-        .from('product_stock')
-        .select('*')
-        .eq('branch_id', branchId);
-      if (error) throw error;
-      return data || [];
+      return fetchAllPages<ProductStock>((from, to) =>
+        supabase!.from('product_stock').select('*').eq('branch_id', branchId).range(from, to)
+      );
     },
 
     async setStock(productId: string, branchId: string, quantity: number): Promise<ProductStock> {
@@ -632,51 +581,32 @@ export const dbService = {
   products: {
     async getAll(selectedBranchId?: string): Promise<Product[]> {
       if (!supabase) throw new Error('Supabase not configured.');
-      const [
-        { data: products, error: prodErr },
-        { data: branchesData }
-      ] = await Promise.all([
-        supabase
-          .from('products')
-          .select('*, product_stock(*)')
-          .order('created_at', { ascending: false, nullsFirst: false }),
-        supabase
-          .from('branches')
-          .select('*')
-      ]);
-
-      const allBranches: Branch[] = branchesData || [];
-
-      if (prodErr) {
-        // Fallback to separate queries if the nested join is unavailable
-        const [{ data: fallbackProducts, error: fallbackErr }, { data: fallbackStocks, error: stockErr }] = await Promise.all([
-          supabase
+      const [{ data: branchesData, error: branchErr }, fallbackProducts, fallbackStocks] = await Promise.all([
+        supabase.from('branches').select('*'),
+        fetchAllPages<Record<string, unknown>>((from, to) =>
+          supabase!
             .from('products')
             .select('*')
-            .order('created_at', { ascending: false, nullsFirst: false }),
-          supabase
-            .from('product_stock')
-            .select('*')
-        ]);
-        if (fallbackErr) throw fallbackErr;
-        if (stockErr) throw stockErr;
+            .order('created_at', { ascending: false, nullsFirst: false })
+            .range(from, to)
+        ),
+        fetchAllPages<ProductStock>((from, to) =>
+          supabase!.from('product_stock').select('*').range(from, to)
+        )
+      ]);
+      if (branchErr) throw branchErr;
 
-        const stocksByProduct = new Map<string, ProductStock[]>();
-        (fallbackStocks || []).forEach(st => {
-          const list = stocksByProduct.get(st.product_id) || [];
-          list.push(st);
-          stocksByProduct.set(st.product_id, list);
-        });
-
-        return (fallbackProducts || []).map(p =>
-          mapProductWithStocks(p, stocksByProduct.get(p.id) || [], allBranches, selectedBranchId)
-        );
-      }
-
-      return (products || []).map(p => {
-        const embeddedStocks = (p as Record<string, unknown>).product_stock as ProductStock[] | undefined;
-        return mapProductWithStocks(p, embeddedStocks, allBranches, selectedBranchId);
+      const allBranches: Branch[] = branchesData || [];
+      const stocksByProduct = new Map<string, ProductStock[]>();
+      fallbackStocks.forEach(st => {
+        const list = stocksByProduct.get(st.product_id) || [];
+        list.push(st);
+        stocksByProduct.set(st.product_id, list);
       });
+
+      return fallbackProducts.map(p =>
+        mapProductWithStocks(p, stocksByProduct.get(String(p.id)) || [], allBranches, selectedBranchId)
+      );
     },
 
     async getById(id: string, branchId?: string): Promise<Product | null> {
@@ -764,7 +694,9 @@ export const dbService = {
         barcode: finalBarcode,
         price: Number(prod.price) || 0,
         cost: Number(prod.cost) || 0,
-        min_stock_level: Number(prod.min_stock_level) || 5,
+        min_stock_level: typeof prod.min_stock_level === 'number' && Number.isFinite(prod.min_stock_level)
+          ? Math.max(0, prod.min_stock_level)
+          : 5,
         category: prod.category || 'General',
         image: prod.image || null,
         description: prod.description || '',
@@ -772,7 +704,7 @@ export const dbService = {
         unit_amount: Number(prod.unit_amount) || 1,
         unit_name: prod.unit_name || 'pcs',
         price_variant: prod.price_variant || 'Standard',
-        expiry_date: prod.expiry_date || null,
+        expiry_date: normalizeExpiryDate(prod.expiry_date),
         updated_at: now,
         created_at: now
       };
@@ -926,15 +858,30 @@ export const dbService = {
       if (updates.sku !== undefined || updates.barcode !== undefined) {
         const nextSku = normalizeSku(updates.sku);
         const nextBarcode = normalizeBarcode(updates.barcode);
-        if (nextSku && (await checkSkuExistsInDb(nextSku, undefined, id))) {
+        if (nextSku && (await checkSkuExistsInDb(nextSku, id))) {
           throw new Error(`SKU "${nextSku}" is already used by another product.`);
         }
-        if (nextBarcode && (await checkBarcodeExistsInDb(nextBarcode, undefined, id))) {
+        if (nextBarcode && (await checkBarcodeExistsInDb(nextBarcode, id))) {
           throw new Error(`Barcode "${nextBarcode}" is already used by another product.`);
         }
       }
       const rawUpdates = updates as Record<string, unknown>;
-      const { stock: updateStock, branch_id: updateBranchId, branch_name: updateBranchName, stocks: updateStocks, ...catalogUpdates } = rawUpdates;
+      const updateStock = rawUpdates.stock;
+      const updateBranchId = rawUpdates.branch_id;
+      const updateBranchName = rawUpdates.branch_name;
+      const updateStocks = rawUpdates.stocks;
+
+      const ALLOWED_PRODUCT_COLUMNS = [
+        'name', 'sku', 'barcode', 'price', 'cost', 'min_stock_level',
+        'category', 'image', 'description', 'use_stock', 'unit_amount',
+        'unit_name', 'price_variant', 'expiry_date', 'updated_at'
+      ];
+      const catalogUpdates: Record<string, unknown> = {};
+      for (const col of ALLOWED_PRODUCT_COLUMNS) {
+        if (col in rawUpdates && rawUpdates[col] !== undefined) {
+          catalogUpdates[col] = rawUpdates[col];
+        }
+      }
 
       if (updates.sku !== undefined) {
         catalogUpdates.sku = normalizeSku(updates.sku);
@@ -942,6 +889,14 @@ export const dbService = {
       if (updates.barcode !== undefined) {
         catalogUpdates.barcode = normalizeBarcode(updates.barcode);
       }
+      if (updates.expiry_date !== undefined) {
+        catalogUpdates.expiry_date = normalizeExpiryDate(updates.expiry_date);
+      }
+      if (updates.min_stock_level !== undefined) {
+        const parsedMin = Number(updates.min_stock_level);
+        catalogUpdates.min_stock_level = Number.isFinite(parsedMin) ? Math.max(0, parsedMin) : 5;
+      }
+      catalogUpdates.updated_at = new Date().toISOString();
 
       if (Object.keys(catalogUpdates).length > 0) {
         const { error } = await supabase
@@ -1085,82 +1040,41 @@ export const dbService = {
       return { ...current, ...updates } as Product;
     },
 
-    async restock(id: string, quantity: number, performedBy: string, branchId?: string, branchName?: string): Promise<Product> {
+    async restock(id: string, quantity: number, _performedBy: string, branchId?: string, _branchName?: string): Promise<Product> {
       if (!supabase) throw new Error('Supabase not configured.');
-      if (!quantity || quantity <= 0) {
-        throw new Error('Restock quantity must be a positive number.');
+      if (!Number.isInteger(quantity) || quantity <= 0) {
+        throw new Error('Restock quantity must be a positive integer.');
       }
 
-      const { data: current, error: fetchErr } = await supabase
-        .from('products')
-        .select('*')
-        .eq('id', id)
-        .single();
-      if (fetchErr) throw fetchErr;
-
-      const { data: allBranches } = await supabase.from('branches').select('*');
+      const { data: allBranches, error: branchErr } = await supabase.from('branches').select('*');
+      if (branchErr) throw branchErr;
       const targetBranchId = branchId || (allBranches && allBranches[0]?.id) || DEFAULT_BRANCH_ID;
-      const targetBranchName = branchName || allBranches?.find(b => b.id === targetBranchId)?.name || DEFAULT_BRANCH_NAME;
 
-      const { data: currentStockRow } = await supabase
-        .from('product_stock')
-        .select('*')
-        .eq('product_id', id)
-        .eq('branch_id', targetBranchId)
-        .maybeSingle();
-
-      const oldStock = currentStockRow ? currentStockRow.quantity : 0;
-      const newStock = oldStock + quantity;
-      const now = new Date().toISOString();
-
-      const { error: stockErr } = await supabase
-        .from('product_stock')
-        .upsert({
-          id: currentStockRow?.id || `pstock-${id}-${targetBranchId}`,
-          product_id: id,
-          branch_id: targetBranchId,
-          quantity: newStock,
-          updated_at: now
-        }, { onConflict: 'product_id,branch_id' });
-
-      if (stockErr) {
-        console.error('Database error in products.restock:', stockErr);
+      const { data: rpcRes, error: rpcErr } = await supabase.rpc('restock_product_stock', {
+        p_product_id: id,
+        p_branch_id: targetBranchId,
+        p_qty: quantity,
+        p_notes: null
+      });
+      if (rpcErr) {
+        console.error('Database error in products.restock:', rpcErr);
         if (
-          (stockErr as any).code === '42501' ||
-          /row-level security|violates.*policy|permission denied/i.test(stockErr.message || '')
+          (rpcErr as any).code === '42501' ||
+          /row-level security|violates.*policy|permission denied|Unauthorized/i.test(rpcErr.message || '')
         ) {
           throw new Error('Unable to update product stock. Please check your permissions and try again.');
         }
-        throw stockErr;
-      }
-
-      try {
-        await supabase.from('inventory_transactions').insert({
-          id: generateId(),
-          product_id: id,
-          product_name: current.name,
-          branch_id: targetBranchId,
-          branch_name: targetBranchName,
-          type: 'stock-in',
-          quantity,
-          notes: `Restocked +${quantity}. Old stock: ${oldStock}, New stock: ${newStock}`,
-          performed_by: performedBy,
-          created_at: now
-        });
-      } catch (txErr) {
-        console.warn('inventory_transactions insert failed (non-fatal):', txErr);
+        throw rpcErr;
       }
 
       notifyDataChanged('products');
       notifyDataChanged('product_stock');
 
-      try {
-        const restocked = await dbService.products.getById(id, targetBranchId);
-        if (restocked) return restocked;
-      } catch (readErr) {
-        console.warn('Could not re-read restocked product, returning written values:', readErr);
-      }
-      return { ...current, stock: newStock };
+      const restocked = await dbService.products.getById(id, targetBranchId);
+      if (restocked) return restocked;
+      const newStock = Number((rpcRes as { new_stock?: number } | null)?.new_stock ?? quantity);
+      const { data: current } = await supabase.from('products').select('*').eq('id', id).single();
+      return { ...(current as Product), stock: newStock };
     },
 
     async bulkImport(importedItems: Partial<Product>[], performedBy: string, branchId?: string, branchName?: string): Promise<number> {
@@ -1191,38 +1105,42 @@ export const dbService = {
         const candidateBarcode = normalizeBarcode(item.barcode);
         let barcode = candidateBarcode;
         if (!barcode || usedBarcodes.has(barcode)) {
-          barcode = await generateUniqueBarcode(usedBarcodes);
+          barcode = await generateUniqueBarcode(usedBarcodes, undefined, true);
         }
 
         const candidateSku = normalizeSku(item.sku || idKey);
         let sku = candidateSku;
         if (!sku || usedSkus.has(sku)) {
-          sku = await generateUniqueSku(usedSkus);
+          sku = await generateUniqueSku(usedSkus, undefined, true);
         }
 
         usedIds.add(idKey);
         usedBarcodes.add(normalizeBarcode(barcode));
         usedSkus.add(sku);
 
-        const stockQty = typeof item.stock === 'number' ? Math.max(0, item.stock) : 0;
+        const stockQty = typeof item.stock === 'number' && Number.isFinite(item.stock) ? Math.max(0, Math.trunc(item.stock)) : 0;
+        const parsedMinStock = Number(item.min_stock_level);
+        const safeMinStock = item.min_stock_level !== undefined && Number.isFinite(parsedMinStock)
+          ? Math.max(0, parsedMinStock)
+          : 5;
 
         upsertProducts.push({
           id: idKey,
           sku,
           name: item.name || 'Unnamed Product',
           barcode,
-          price: typeof item.price === 'number' ? item.price : 0,
-          cost: typeof item.cost === 'number' ? item.cost : 0,
-          min_stock_level: item.min_stock_level || 5,
+          price: typeof item.price === 'number' && Number.isFinite(item.price) ? item.price : 0,
+          cost: typeof item.cost === 'number' && Number.isFinite(item.cost) ? item.cost : 0,
+          min_stock_level: safeMinStock,
           category: item.category || 'General',
           image: item.image || null,
           description: item.description || '',
           use_stock: item.use_stock !== undefined ? item.use_stock : true,
-          unit_amount: item.unit_amount || 1,
-          unit_name: item.unit_name || 'ခု',
-          price_variant: item.price_variant || '',
+          unit_amount: typeof item.unit_amount === 'number' && Number.isFinite(item.unit_amount) && item.unit_amount > 0 ? item.unit_amount : 1,
+          unit_name: item.unit_name || 'pcs',
+          price_variant: item.price_variant || 'Standard',
           expiry_date: normalizeExpiryDate(item.expiry_date),
-          updated_at: new Date().toISOString(),
+          updated_at: now,
           created_at: item.created_at || now,
         });
 
@@ -1253,6 +1171,12 @@ export const dbService = {
       const { error: prodErr } = await supabase.from('products').upsert(upsertProducts);
       if (prodErr) {
         console.error('Database error in products.bulkImport:', prodErr);
+        if (
+          (prodErr as any).code === '23505' ||
+          /duplicate key value violates unique constraint/i.test(prodErr.message || '')
+        ) {
+          throw new Error('Duplicate SKU or Barcode detected during CSV import. Please resolve conflicts and retry.');
+        }
         if (
           (prodErr as any).code === '42501' ||
           /row-level security|violates.*policy|permission denied/i.test(prodErr.message || '')
@@ -1304,20 +1228,30 @@ export const dbService = {
   sales: {
     async getAllWithItems(): Promise<SaleWithItems[]> {
       if (!supabase) throw new Error('Supabase not configured.');
-      const { data: sales, error: salesErr } = await supabase
-        .from('sales')
-        .select('*')
-        .order('created_at', { ascending: false });
-      if (salesErr) throw salesErr;
+      const [sales, items] = await Promise.all([
+        fetchAllPages<Sale>((from, to) =>
+          supabase!
+            .from('sales')
+            .select('*')
+            .order('created_at', { ascending: false })
+            .range(from, to)
+        ),
+        fetchAllPages<SaleItem>((from, to) =>
+          supabase!.from('sale_items').select('*').range(from, to)
+        )
+      ]);
 
-      const { data: items, error: itemsErr } = await supabase
-        .from('sale_items')
-        .select('*');
-      if (itemsErr) throw itemsErr;
+      const itemsBySale = new Map<string, SaleItem[]>();
+      items.forEach(item => {
+        const list = itemsBySale.get(item.sale_id) || [];
+        list.push(item);
+        itemsBySale.set(item.sale_id, list);
+      });
 
-      return (sales || []).map(sale => ({
+      return sales.map(sale => ({
         ...sale,
-        items: (items || []).filter(item => item.sale_id === sale.id)
+        tax: Number(sale.tax) || 0,
+        items: itemsBySale.get(sale.id) || []
       }));
     },
 
@@ -1327,124 +1261,61 @@ export const dbService = {
       discount: number,
       cashier: UserProfile,
       customer?: { name?: string; phone?: string },
-      tax: number = 0
+      tax: number = 0,
+      options?: { applyTax?: boolean; idempotencyKey?: string; branchId?: string }
     ): Promise<SaleWithItems> {
       if (!supabase) throw new Error('Supabase not configured.');
       if (cart.length === 0) throw new Error('Cannot checkout an empty shopping cart');
 
-      const saleId = 'sale-' + generateId();
-      const now = new Date().toISOString();
-      const branchId = cashier.branch_id || DEFAULT_BRANCH_ID;
-      const branchName = cashier.branch_name || DEFAULT_BRANCH_NAME;
+      const mergedItems = new Map<string, number>();
+      for (const item of cart) {
+        if (!item?.product?.id) throw new Error('Invalid product in cart.');
+        const qty = Number(item.quantity);
+        if (!Number.isInteger(qty) || qty <= 0) {
+          throw new Error(`Invalid quantity for "${item.product.name}". Must be a positive integer.`);
+        }
+        mergedItems.set(item.product.id, (mergedItems.get(item.product.id) || 0) + qty);
+      }
 
-      const rawTotal = cart.reduce((sum, item) => sum + (Number(item?.product?.price) || 0) * (Number(item?.quantity) || 0), 0);
       const safeDiscount = Math.max(0, Number(discount) || 0);
-      const safeTax = Math.max(0, Number(tax) || 0);
-      const totalAmount = Number(Math.max(0, rawTotal - safeDiscount + safeTax).toFixed(2));
-
-      const newSale: Sale = {
-        id: saleId,
-        cashier_id: cashier.id,
-        cashier_name: cashier.name,
-        branch_id: branchId,
-        branch_name: branchName,
-        total_amount: totalAmount,
-        discount: safeDiscount,
-        payment_method: paymentMethod,
-        customer_name: customer?.name || undefined,
-        customer_phone: customer?.phone || undefined,
-        created_at: now
-      };
-
-      const saleItems: SaleItem[] = cart.map((item, idx) => ({
-        id: `sitem-${generateId()}-${idx}`,
-        sale_id: saleId,
-        product_id: item.product.id,
-        product_name: item.product.name,
-        quantity: item.quantity,
-        unit_price: item.product.price,
-        unit_cost: item.product.cost,
-        total: Number((item.product.price * item.quantity).toFixed(2))
+      const idempotencyKey = (options?.idempotencyKey || generateId()).trim();
+      const applyTax = options?.applyTax !== undefined ? options.applyTax : Number(tax) > 0;
+      const rpcItems = Array.from(mergedItems.entries()).map(([product_id, quantity]) => ({
+        product_id,
+        quantity
       }));
 
-      const { error: saleErr } = await supabase.from('sales').insert(newSale);
-      if (saleErr) throw saleErr;
+      const { data, error } = await supabase.rpc('checkout_sale', {
+        p_items: rpcItems,
+        p_discount: safeDiscount,
+        p_apply_tax: applyTax,
+        p_payment_method: paymentMethod,
+        p_customer_name: customer?.name || null,
+        p_customer_phone: customer?.phone || null,
+        p_idempotency_key: idempotencyKey,
+        p_branch_id: options?.branchId || (cashier.role === 'owner' || cashier.role === 'manager' ? cashier.branch_id || null : null)
+      });
 
-      const { error: itemsErr } = await supabase.from('sale_items').insert(saleItems);
-      if (itemsErr) throw itemsErr;
-
-      // Decrement product_stock.quantity for this specific branch
-      for (const item of cart) {
-        if (item.product.use_stock !== false) {
-          const { error: rpcErr } = await supabase.rpc('deduct_product_stock', {
-            p_product_id: item.product.id,
-            p_branch_id: branchId,
-            p_qty: item.quantity
-          });
-
-          if (rpcErr) {
-            // Check if it's an insufficient stock error from the improved RPC
-            if (/Insufficient stock/i.test(rpcErr.message || '')) {
-              throw new Error(`Insufficient stock for "${item.product.name}". ${rpcErr.message}`);
-            }
-            if (/No stock record/i.test(rpcErr.message || '')) {
-              throw new Error(`No stock record found for "${item.product.name}" at this branch.`);
-            }
-            // Unknown RPC error — fall back to direct update
-            console.warn('deduct_product_stock RPC failed, falling back to direct update:', rpcErr);
-            const { data: stockRow } = await supabase
-              .from('product_stock')
-              .select('id, quantity')
-              .eq('product_id', item.product.id)
-              .eq('branch_id', branchId)
-              .maybeSingle();
-
-            const currentQty = stockRow ? stockRow.quantity : item.product.stock || 0;
-            const newQty = Math.max(0, currentQty - item.quantity);
-
-            await supabase
-              .from('product_stock')
-              .upsert({
-                id: stockRow?.id || `pstock-${item.product.id}-${branchId}`,
-                product_id: item.product.id,
-                branch_id: branchId,
-                quantity: newQty,
-                updated_at: now
-              }, { onConflict: 'product_id,branch_id' });
-          }
-        }
-
-        const { error: txErr } = await supabase.from('inventory_transactions').insert({
-          id: generateId(),
-          product_id: item.product.id,
-          product_name: item.product.name,
-          branch_id: branchId,
-          branch_name: branchName,
-          type: 'sale',
-          quantity: item.quantity,
-          notes: `Sold at POS to ${customer?.name || 'Walk-in Customer'}`,
-          performed_by: cashier.name,
-          created_at: now
-        });
-        if (txErr) console.warn('inventory_transactions insert warning:', txErr);
-      }
+      if (error) throw error;
+      if (!data) throw new Error('Checkout RPC returned no sale record.');
 
       notifyDataChanged('sales');
       notifyDataChanged('product_stock');
       notifyDataChanged('products');
-      return { ...newSale, items: saleItems };
+      return data as SaleWithItems;
     }
   },
 
   cashFlow: {
     async getAll(): Promise<CashFlowEntry[]> {
       if (!supabase) throw new Error('Supabase not configured.');
-      const { data, error } = await supabase
-        .from('cash_flow')
-        .select('*')
-        .order('created_at', { ascending: false });
-      if (error) throw error;
-      return data || [];
+      return fetchAllPages<CashFlowEntry>((from, to) =>
+        supabase!
+          .from('cash_flow')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .range(from, to)
+      );
     },
 
     async create(entry: Omit<CashFlowEntry, 'id' | 'created_at'>, performedBy: string): Promise<CashFlowEntry> {
@@ -1490,12 +1361,13 @@ export const dbService = {
   transactions: {
     async getAll(): Promise<InventoryTransaction[]> {
       if (!supabase) throw new Error('Supabase not configured.');
-      const { data, error } = await supabase
-        .from('inventory_transactions')
-        .select('*')
-        .order('created_at', { ascending: false });
-      if (error) throw error;
-      return data || [];
+      return fetchAllPages<InventoryTransaction>((from, to) =>
+        supabase!
+          .from('inventory_transactions')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .range(from, to)
+      );
     }
   },
 
@@ -1532,16 +1404,12 @@ export const dbService = {
         updated_at: new Date().toISOString()
       };
 
-      localStorage.setItem(MOCK_BUSINESS_KEY, JSON.stringify(updated));
-
       if (supabase) {
-        try {
-          await supabase.from('business_settings').upsert({ id: 'main', ...updated });
-        } catch (err) {
-          console.warn('business.update Supabase write failed (local cache saved):', err);
-        }
+        const { error } = await supabase.from('business_settings').upsert({ id: 'main', ...updated });
+        if (error) throw error;
       }
 
+      localStorage.setItem(MOCK_BUSINESS_KEY, JSON.stringify(updated));
       notifyDataChanged('business_settings');
       return updated;
     }
@@ -1550,75 +1418,45 @@ export const dbService = {
   saleDeleteRequests: {
     async getAll(): Promise<SaleDeleteRequest[]> {
       if (!supabase) throw new Error('Supabase not configured.');
-      const { data, error } = await supabase
-        .from('sale_delete_requests')
-        .select('*')
-        .order('requested_at', { ascending: false });
-      if (error) throw error;
-      return data || [];
+      return fetchAllPages<SaleDeleteRequest>((from, to) =>
+        supabase!
+          .from('sale_delete_requests')
+          .select('*')
+          .order('requested_at', { ascending: false })
+          .range(from, to)
+      );
     },
 
-    async create(requestData: Omit<SaleDeleteRequest, 'id' | 'requested_at' | 'status'>): Promise<SaleDeleteRequest> {
+    async create(requestData: { sale_id: string; reason?: string }): Promise<SaleDeleteRequest> {
       if (!supabase) throw new Error('Supabase not configured.');
-      const newReq: SaleDeleteRequest = {
-        ...requestData,
-        id: 'delreq-' + generateId(),
-        status: 'pending',
-        requested_at: new Date().toISOString()
-      };
-      const { data, error } = await supabase
-        .from('sale_delete_requests')
-        .insert(newReq)
-        .select()
-        .single();
+      const { data, error } = await supabase.rpc('create_sale_delete_request', {
+        p_sale_id: requestData.sale_id,
+        p_reason: requestData.reason || ''
+      });
       if (error) throw error;
       notifyDataChanged('sale_delete_requests');
-      return data;
+      return data as SaleDeleteRequest;
     },
 
-    async approve(requestId: string, reviewedBy: string): Promise<void> {
+    async approve(requestId: string): Promise<void> {
       if (!supabase) throw new Error('Supabase not configured.');
-      const now = new Date().toISOString();
-
-      const { data: req, error: reqErr } = await supabase
-        .from('sale_delete_requests')
-        .select('*')
-        .eq('id', requestId)
-        .single();
-      if (reqErr) throw reqErr;
-      if (!req) throw new Error('Delete request not found');
-
-      const allSales = await dbService.sales.getAllWithItems();
-      const targetSale = allSales.find(s => s.id === req.sale_id);
-      if (targetSale && targetSale.items && targetSale.items.length > 0) {
-        const saleBranchId = targetSale.branch_id || req.branch_id || DEFAULT_BRANCH_ID;
-        const saleBranchName = targetSale.branch_name || req.branch_name || DEFAULT_BRANCH_NAME;
-
-        for (const item of targetSale.items) {
-          if (item.product_id) {
-            await dbService.products.restock(item.product_id, item.quantity, reviewedBy, saleBranchId, saleBranchName);
-          }
-        }
-      }
-
-      await supabase
-        .from('sale_delete_requests')
-        .update({ status: 'approved', reviewed_at: now, reviewed_by: reviewedBy })
-        .eq('id', requestId);
-
-      if (req.sale_id) {
-        await supabase.from('sales').delete().eq('id', req.sale_id);
-      }
+      const { error } = await supabase.rpc('approve_sale_delete_request', {
+        p_request_id: requestId
+      });
+      if (error) throw error;
       notifyDataChanged('sale_delete_requests');
+      notifyDataChanged('sales');
+      notifyDataChanged('product_stock');
+      notifyDataChanged('products');
     },
 
-    async reject(requestId: string, reviewedBy: string, rejectionReason?: string): Promise<void> {
+    async reject(requestId: string, rejectionReason?: string): Promise<void> {
       if (!supabase) throw new Error('Supabase not configured.');
-      const now = new Date().toISOString();
-      await supabase
-        .from('sale_delete_requests')
-        .update({ status: 'rejected', reviewed_at: now, reviewed_by: reviewedBy, rejection_reason: rejectionReason || '' })
-        .eq('id', requestId);
+      const { error } = await supabase.rpc('reject_sale_delete_request', {
+        p_request_id: requestId,
+        p_rejection_reason: rejectionReason || ''
+      });
+      if (error) throw error;
       notifyDataChanged('sale_delete_requests');
     }
   },
@@ -1626,19 +1464,15 @@ export const dbService = {
   labelTemplates: {
     async getAll(): Promise<LabelTemplate[]> {
       if (supabase) {
-        try {
-          const { data, error } = await supabase
-            .from('label_templates')
-            .select('*')
-            .order('is_default', { ascending: false })
-            .order('created_at', { ascending: true });
-          if (!error && data && data.length > 0) {
-            localStorage.setItem(LABEL_TEMPLATES_KEY, JSON.stringify(data));
-            return data;
-          }
-        } catch (err) {
-          console.warn('labelTemplates.getAll Supabase fetch failed, using local cache:', err);
-        }
+        const { data, error } = await supabase
+          .from('label_templates')
+          .select('*')
+          .order('is_default', { ascending: false })
+          .order('created_at', { ascending: true });
+        if (error) throw error;
+        const rows = data || [];
+        localStorage.setItem(LABEL_TEMPLATES_KEY, JSON.stringify(rows));
+        return rows;
       }
       const raw = localStorage.getItem(LABEL_TEMPLATES_KEY);
       if (raw) {
@@ -1721,27 +1555,24 @@ export const dbService = {
         updatedList = [...templates, template];
       }
 
-      localStorage.setItem(LABEL_TEMPLATES_KEY, JSON.stringify(updatedList));
-
       if (supabase) {
-        try {
-          if (template.is_default) {
-            await supabase.from('label_templates').update({ is_default: false }).neq('id', id);
-          }
-          await supabase.from('label_templates').upsert({
-            id: template.id,
-            name: template.name,
-            description: template.description,
-            is_default: template.is_default,
-            config: template.config,
-            created_at: template.created_at,
-            updated_at: template.updated_at,
-          });
-        } catch (err) {
-          console.warn('labelTemplates.save Supabase write failed (saved to local cache):', err);
+        if (template.is_default) {
+          const { error: resetErr } = await supabase.from('label_templates').update({ is_default: false }).neq('id', id);
+          if (resetErr) throw resetErr;
         }
+        const { error: upsertErr } = await supabase.from('label_templates').upsert({
+          id: template.id,
+          name: template.name,
+          description: template.description,
+          is_default: template.is_default,
+          config: template.config,
+          created_at: template.created_at,
+          updated_at: template.updated_at,
+        });
+        if (upsertErr) throw upsertErr;
       }
 
+      localStorage.setItem(LABEL_TEMPLATES_KEY, JSON.stringify(updatedList));
       notifyDataChanged('label_templates');
       return template;
     },
@@ -1749,16 +1580,13 @@ export const dbService = {
     async delete(id: string): Promise<void> {
       const templates = await this.getAll();
       const updatedList = templates.filter(t => t.id !== id);
-      localStorage.setItem(LABEL_TEMPLATES_KEY, JSON.stringify(updatedList));
 
       if (supabase) {
-        try {
-          await supabase.from('label_templates').delete().eq('id', id);
-        } catch (err) {
-          console.warn('labelTemplates.delete Supabase delete failed:', err);
-        }
+        const { error } = await supabase.from('label_templates').delete().eq('id', id);
+        if (error) throw error;
       }
 
+      localStorage.setItem(LABEL_TEMPLATES_KEY, JSON.stringify(updatedList));
       notifyDataChanged('label_templates');
     },
 
@@ -1767,17 +1595,15 @@ export const dbService = {
       templates.forEach(t => {
         t.is_default = t.id === id;
       });
-      localStorage.setItem(LABEL_TEMPLATES_KEY, JSON.stringify(templates));
 
       if (supabase) {
-        try {
-          await supabase.from('label_templates').update({ is_default: false }).neq('id', id);
-          await supabase.from('label_templates').update({ is_default: true }).eq('id', id);
-        } catch (err) {
-          console.warn('labelTemplates.setDefault Supabase update failed:', err);
-        }
+        const { error: clearErr } = await supabase.from('label_templates').update({ is_default: false }).neq('id', id);
+        if (clearErr) throw clearErr;
+        const { error: setErr } = await supabase.from('label_templates').update({ is_default: true }).eq('id', id);
+        if (setErr) throw setErr;
       }
 
+      localStorage.setItem(LABEL_TEMPLATES_KEY, JSON.stringify(templates));
       notifyDataChanged('label_templates');
     }
   },

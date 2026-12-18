@@ -9,7 +9,7 @@ import {
   XAxis, YAxis, Tooltip, Legend, Bar, Line 
 } from 'recharts';
 import { SaleWithItems, Branch, UserProfile } from '../../types';
-import { formatCurrency, formatCompactCurrency } from '../../utils/format';
+import { formatCurrency, formatCompactCurrency, toLocalDateKey, toLocalMonthKey, getSaleNetRevenue } from '../../utils/format';
 import { exportMonthlyProfitToXlsx } from '../../utils/excelExport';
 import { useToast } from '../../utils/toast';
 import FilterDrawer from '../FilterDrawer';
@@ -94,7 +94,8 @@ export default function MonthlyProfitView({
     const set = new Set<string>();
     sales.forEach(sale => {
       if (sale.created_at) {
-        set.add(sale.created_at.slice(0, 7));
+        const mKey = toLocalMonthKey(sale.created_at);
+        if (mKey) set.add(mKey);
       }
     });
     const now = new Date();
@@ -118,7 +119,7 @@ export default function MonthlyProfitView({
       if (branchFilter !== 'all' && sale.branch_id !== branchFilter) return;
       if (cashierFilter !== 'all' && sale.cashier_id !== cashierFilter) return;
 
-      const dateStr = sale.created_at ? sale.created_at.slice(0, 10) : '';
+      const dateStr = sale.created_at ? toLocalDateKey(sale.created_at) : '';
       const mKey = dateStr ? dateStr.slice(0, 7) : '';
       if (!mKey) return;
 
@@ -136,7 +137,7 @@ export default function MonthlyProfitView({
 
       const rec = map.get(mKey)!;
       rec.ordersCount += 1;
-      rec.revenue += Number(sale.total_amount) || 0;
+      rec.revenue += getSaleNetRevenue(sale);
 
       let saleCost = 0;
       let saleItemsCount = 0;

@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import { SaleWithItems } from '../types';
+import { getDisplayCurrency, isMobilePaymentMethod, normalizePaymentMethod, toLocalDateKey } from './format';
 
 function autoFitColumns(data: (string | number | boolean | null | undefined)[][]): { wch: number }[] {
   const colWidths: number[] = [];
@@ -13,7 +14,8 @@ function autoFitColumns(data: (string | number | boolean | null | undefined)[][]
   return colWidths.map((wch) => ({ wch: Math.min(Math.max(wch, 12), 50) }));
 }
 
-export function generateSalesReportWorkbook(sales: SaleWithItems[]): XLSX.WorkBook {
+export function generateSalesReportWorkbook(sales: SaleWithItems[], currency?: string): XLSX.WorkBook {
+  const unit = (currency ?? '').trim() || getDisplayCurrency();
   const wb = XLSX.utils.book_new();
 
   const totalTransactions = sales.length;
@@ -25,13 +27,13 @@ export function generateSalesReportWorkbook(sales: SaleWithItems[]): XLSX.WorkBo
   }, 0);
 
   const cashSalesTotal = sales
-    .filter((s) => s.payment_method === 'cash')
+    .filter((s) => normalizePaymentMethod(s.payment_method) === 'cash')
     .reduce((sum, s) => sum + (s.total_amount || 0), 0);
   const cardSalesTotal = sales
-    .filter((s) => s.payment_method === 'card')
+    .filter((s) => normalizePaymentMethod(s.payment_method) === 'card')
     .reduce((sum, s) => sum + (s.total_amount || 0), 0);
   const mobileSalesTotal = sales
-    .filter((s) => ['mobile', 'kbzpay', 'ayapay', 'wavepay', 'other'].includes(s.payment_method))
+    .filter((s) => isMobilePaymentMethod(s.payment_method))
     .reduce((sum, s) => sum + (s.total_amount || 0), 0);
 
   const summaryRows: (string | number)[][] = [
@@ -41,10 +43,10 @@ export function generateSalesReportWorkbook(sales: SaleWithItems[]): XLSX.WorkBo
     ['Metric', 'Value'],
     ['Total Transactions', totalTransactions],
     ['Total Items Sold', totalItemsSold],
-    ['Total Discount (Ks)', totalDiscount],
-    ['Total Sales Amount (Ks)', totalRevenue],
+    [`Total Discount (${unit})`, totalDiscount],
+    [`Total Sales Amount (${unit})`, totalRevenue],
     ['', ''],
-    ['Payment Method Breakdown', 'Amount (Ks)'],
+    ['Payment Method Breakdown', `Amount (${unit})`],
     ['Cash', cashSalesTotal],
     ['Card', cardSalesTotal],
     ['Mobile Payment', mobileSalesTotal]
@@ -65,8 +67,8 @@ export function generateSalesReportWorkbook(sales: SaleWithItems[]): XLSX.WorkBo
     'Payment Method',
     'Items Count',
     'Total Units Sold',
-    'Discount (Ks)',
-    'Total Amount (Ks)'
+    `Discount (${unit})`,
+    `Total Amount (${unit})`
   ];
 
   const salesDataRows: (string | number)[][] = sales.map((s) => {
@@ -107,9 +109,9 @@ export function generateSalesReportWorkbook(sales: SaleWithItems[]): XLSX.WorkBo
     'Product ID',
     'Product Name',
     'Quantity',
-    'Unit Price (Ks)',
-    'Unit Cost (Ks)',
-    'Subtotal (Ks)',
+    `Unit Price (${unit})`,
+    `Unit Cost (${unit})`,
+    `Subtotal (${unit})`,
     'Payment Method'
   ];
 
@@ -162,8 +164,10 @@ export interface MonthlyProfitExportData {
 export function exportMonthlyProfitToXlsx(
   months: MonthlyProfitExportData[],
   rangeLabel: string = 'All Months',
-  filename?: string
+  filename?: string,
+  currency?: string
 ): void {
+  const unit = (currency ?? '').trim() || getDisplayCurrency();
   const wb = XLSX.utils.book_new();
 
   const totalOrders = months.reduce((sum, m) => sum + m.ordersCount, 0);
@@ -182,9 +186,9 @@ export function exportMonthlyProfitToXlsx(
     ['Total Months', months.length],
     ['Total Orders', totalOrders],
     ['Total Items Sold', totalItems],
-    ['Total Revenue (Ks)', totalRevenue],
-    ['Total Cost of Goods (Ks)', totalCost],
-    ['Gross Profit (Ks)', totalProfit],
+    [`Total Revenue (${unit})`, totalRevenue],
+    [`Total Cost of Goods (${unit})`, totalCost],
+    [`Gross Profit (${unit})`, totalProfit],
     ['Profit Margin (%)', `${overallMargin.toFixed(2)}%`]
   ];
 
@@ -196,9 +200,9 @@ export function exportMonthlyProfitToXlsx(
     'Month',
     'Orders Count',
     'Items Sold',
-    'Revenue (Ks)',
-    'Cost (Ks)',
-    'Gross Profit (Ks)',
+    `Revenue (${unit})`,
+    `Cost (${unit})`,
+    `Gross Profit (${unit})`,
     'Margin (%)'
   ];
 
@@ -217,7 +221,7 @@ export function exportMonthlyProfitToXlsx(
   detailSheet['!cols'] = autoFitColumns(detailRows);
   XLSX.utils.book_append_sheet(wb, detailSheet, 'Monthly Profit');
 
-  const finalFilename = filename || `monthly_profit_report_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  const finalFilename = filename || `monthly_profit_report_${toLocalDateKey(new Date())}.xlsx`;
   const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
   const blob = new Blob([excelBuffer], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -232,9 +236,9 @@ export function exportMonthlyProfitToXlsx(
   URL.revokeObjectURL(url);
 }
 
-export function exportSalesReportToXlsx(sales: SaleWithItems[], filename?: string): void {
-  const wb = generateSalesReportWorkbook(sales);
-  const finalFilename = filename || `sale_report_${new Date().toISOString().slice(0, 10)}.xlsx`;
+export function exportSalesReportToXlsx(sales: SaleWithItems[], filename?: string, currency?: string): void {
+  const wb = generateSalesReportWorkbook(sales, currency);
+  const finalFilename = filename || `sale_report_${toLocalDateKey(new Date())}.xlsx`;
 
   const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
   const blob = new Blob([excelBuffer], {

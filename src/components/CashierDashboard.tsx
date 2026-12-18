@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useBackDismiss, useBackTabHistory } from '../lib/backNavigation';
 import { 
   Search, ShoppingCart, LogOut, RefreshCw, User, ShoppingBag, 
@@ -9,7 +9,7 @@ import {
 import { dbService, DEFAULT_BUSINESS_PROFILE } from '../lib/supabase';
 import { subscribeToDataChanges } from '../lib/realtimeSync';
 import { Product, SaleWithItems, UserProfile, BusinessProfile, SaleDeleteRequest } from '../types';
-import { formatCurrency } from '../utils/format';
+import { formatCurrency, setDisplayCurrency } from '../utils/format';
 import { useToast } from '../utils/toast';
 import { exportSalesReportToXlsx } from '../utils/excelExport';
 import * as printerBridge from '../lib/printerBridge';
@@ -34,6 +34,10 @@ interface CartItem {
 interface HeldCart {
   id: string;
   customerName: string;
+  customerPhone?: string;
+  paymentMethod?: 'cash' | 'mobile';
+  mobileWallet?: MobileWalletType;
+  taxRate?: number;
   items: CartItem[];
   discount: string;
   applyTax?: boolean;
@@ -112,11 +116,13 @@ export default function CashierDashboard({ user, onLogout }: CashierDashboardPro
   const isNative = printerBridge.isNativeShell();
   const [btConnected, setBtConnected] = useState(() => printerBridge.isConnected());
   const [printerName, setPrinterName] = useState(() => printerBridge.getDeviceName());
+  const [printerAddress, setPrinterAddress] = useState(() => printerBridge.getDeviceAddress());
   const [isPrintingSlip, setIsPrintingSlip] = useState(false);
   const [showPrinterModal, setShowPrinterModal] = useState(false);
   const [pairedDevices, setPairedDevices] = useState<printerBridge.PairedPrinter[]>([]);
   const [isConnectingPrinter, setIsConnectingPrinter] = useState(false);
   const [printerError, setPrinterError] = useState<string | null>(null);
+  const checkoutIdempotencyRef = useRef<string | null>(null);
 
   const loadPairedPrinters = useCallback(async () => {
     if (isNative) {
@@ -130,11 +136,16 @@ export default function CashierDashboard({ user, onLogout }: CashierDashboardPro
   }, [isNative]);
 
   useEffect(() => {
+    checkoutIdempotencyRef.current = null;
+  }, [cart, discount, applyTax, paymentMethod, mobileWallet]);
+
+  useEffect(() => {
     if (isNative && !printerBridge.isConnected()) {
       printerBridge.autoConnectLastPrinter().then(name => {
         if (name) {
           setBtConnected(true);
           setPrinterName(name);
+          setPrinterAddress(printerBridge.getDeviceAddress());
         }
       }).catch(() => {});
     }
@@ -142,6 +153,7 @@ export default function CashierDashboard({ user, onLogout }: CashierDashboardPro
     printerBridge.onDisconnect(() => {
       setBtConnected(false);
       setPrinterName('');
+      setPrinterAddress('');
     });
     return () => {
       printerBridge.offDisconnect();
@@ -161,6 +173,7 @@ export default function CashierDashboard({ user, onLogout }: CashierDashboardPro
       const name = await printerBridge.connect(device);
       setBtConnected(true);
       setPrinterName(name);
+      setPrinterAddress(device?.address || printerBridge.getDeviceAddress());
       toast(`Connected to ${name}`, 'success');
     } catch (err: any) {
       setPrinterError(err?.message || 'Failed to connect to printer');
@@ -175,6 +188,7 @@ export default function CashierDashboard({ user, onLogout }: CashierDashboardPro
       await printerBridge.disconnect();
       setBtConnected(false);
       setPrinterName('');
+      setPrinterAddress('');
       toast('Printer disconnected', 'info');
     } catch (err: any) {
       console.warn('Disconnect error:', err);
@@ -189,20 +203,14 @@ export default function CashierDashboard({ user, onLogout }: CashierDashboardPro
       if (!printerBridge.isConnected()) {
         const auto = await printerBridge.autoConnectLastPrinter();
         if (!auto) {
-          const paired = await printerBridge.getPairedPrinters();
-          if (paired.length > 0) {
-            const connected = await printerBridge.connect(paired[0]);
-            setBtConnected(true);
-            setPrinterName(connected);
-          } else {
-            const connected = await printerBridge.connect();
-            setBtConnected(true);
-            setPrinterName(connected);
-          }
-        } else {
-          setBtConnected(true);
-          setPrinterName(auto);
+          await loadPairedPrinters();
+          setShowPrinterModal(true);
+          toast('Please select a printer before printing.', 'info');
+          return;
         }
+        setBtConnected(true);
+        setPrinterName(auto);
+        setPrinterAddress(printerBridge.getDeviceAddress());
       }
       await printSaleSlip(sale, businessProfile, { paperWidthMm: 72 });
       toast('Thermal sale slip printed successfully!', 'success');
@@ -254,11 +262,6 @@ export default function CashierDashboard({ user, onLogout }: CashierDashboardPro
     try {
       await dbService.saleDeleteRequests.create({
         sale_id: saleToDelete.id,
-        cashier_id: user.id,
-        cashier_name: user.name,
-        branch_id: user.branch_id,
-        branch_name: user.branch_name,
-        total_amount: saleToDelete.total_amount,
         reason: deleteReason
       });
       toast('Delete request sent to owner for approval.', 'success');
@@ -277,6 +280,10 @@ export default function CashierDashboard({ user, onLogout }: CashierDashboardPro
     const newHold: HeldCart = {
       id: 'draft-' + Date.now(),
       customerName: customerName || 'Walk-in Customer',
+      customerPhone: customerPhone || '',
+      paymentMethod,
+      mobileWallet,
+      taxRate: businessProfile.tax_rate,
       items: [...cart],
       discount: discount,
       applyTax: applyTax,
@@ -291,10 +298,31 @@ export default function CashierDashboard({ user, onLogout }: CashierDashboardPro
   };
 
   const handleRecallCart = (held: HeldCart) => {
-    setCart(held.items);
+    if (cart.length > 0 && !window.confirm('Replace the current active cart with this held cart?')) {
+      return;
+    }
+    const syncedItems: CartItem[] = held.items.reduce<CartItem[]>((acc, item) => {
+      const latest = products.find(p => p.id === item.product.id);
+      if (!latest) return acc;
+      const tracked = latest.use_stock !== false && (latest.use_stock as unknown) !== 'false';
+      const available = tracked ? Math.max(0, Number(latest.stock) || 0) : item.quantity;
+      if (tracked && available <= 0) return acc;
+      acc.push({
+        product: latest,
+        quantity: tracked ? Math.min(item.quantity, available) : item.quantity,
+      });
+      return acc;
+    }, []);
+    setCart(syncedItems);
     setDiscount(held.discount);
     setApplyTax(Boolean(held.applyTax));
     setCustomerName(held.customerName === 'Walk-in Customer' ? '' : held.customerName);
+    setCustomerPhone(held.customerPhone || '');
+    if (held.paymentMethod) setPaymentMethod(held.paymentMethod);
+    if (held.mobileWallet) setMobileWallet(held.mobileWallet);
+    if (syncedItems.length < held.items.length) {
+      toast('Some items were removed or reduced because stock changed.', 'info');
+    }
     setHeldCarts(prev => prev.filter(c => c.id !== held.id));
     setShowHeldCartsModal(false);
   };
@@ -307,7 +335,10 @@ export default function CashierDashboard({ user, onLogout }: CashierDashboardPro
         dbService.business.get()
       ]);
       setProducts(data);
-      if (biz) setBusinessProfile(biz);
+      if (biz) {
+        setDisplayCurrency(biz.currency);
+        setBusinessProfile(biz);
+      }
       setLoadError(null);
     } catch (err) {
       console.error('Failed to load products:', err);
@@ -327,7 +358,7 @@ export default function CashierDashboard({ user, onLogout }: CashierDashboardPro
       ]);
     });
     return unsubscribe;
-  }, []);
+  }, [user.id, user.branch_id]);
 
   const isStockTracked = (p?: Product | null): boolean => {
     if (!p) return true;
@@ -453,8 +484,20 @@ export default function CashierDashboard({ user, onLogout }: CashierDashboardPro
     setIsCheckingOut(true);
     try {
       const selectedPayment = paymentMethod === 'mobile' ? mobileWallet : 'cash';
-      const safeDiscount = Math.max(0, parseFloat(discount) || 0);
-      const sale = await dbService.sales.checkout(cart, selectedPayment, safeDiscount, user, { name: customerName, phone: customerPhone }, taxAmount);
+      const safeDiscount = Math.min(subtotal, Math.max(0, parseFloat(discount) || 0));
+      if (!checkoutIdempotencyRef.current) {
+        checkoutIdempotencyRef.current = crypto.randomUUID();
+      }
+      const sale = await dbService.sales.checkout(
+        cart,
+        selectedPayment,
+        safeDiscount,
+        user,
+        { name: customerName, phone: customerPhone },
+        taxAmount,
+        { applyTax, idempotencyKey: checkoutIdempotencyRef.current }
+      );
+      checkoutIdempotencyRef.current = null;
       setCompletedSale(sale);
       setShowReceipt(true);
       clearCart();
@@ -462,7 +505,6 @@ export default function CashierDashboard({ user, onLogout }: CashierDashboardPro
       setCustomerPhone('');
       setCashReceived('');
       setShowCartModal(false);
-      await Promise.all([loadProducts(), loadRecentSales()]);
     } catch (err: any) {
       setCheckoutError(err.message || 'Checkout failed.');
     } finally {
@@ -654,7 +696,7 @@ export default function CashierDashboard({ user, onLogout }: CashierDashboardPro
                 <div className="flex justify-between items-center text-xs">
                   <span className="text-slate-600 font-bold">Cash Received</span>
                   <div className="relative">
-                    <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-400">Ks</span>
+                    <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-400">{businessProfile.currency || 'Ks'}</span>
                     <input type="number" placeholder="0" min={totalDue} value={cashReceived} onChange={(e) => setCashReceived(e.target.value)} className="android-input w-32 pl-7 py-2 text-xs text-right font-mono font-bold" />
                   </div>
                 </div>
@@ -758,7 +800,7 @@ export default function CashierDashboard({ user, onLogout }: CashierDashboardPro
               <RefreshCw className={`w-4.5 h-4.5 ${isLoading ? 'animate-spin' : ''}`} />
             </button>
             <button
-              onClick={() => { if (confirm('Are you sure you want to log out?')) onLogout(); }}
+              onClick={() => setShowLogoutConfirm(true)}
               className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all cursor-pointer hidden sm:flex"
               title="Log out"
               aria-label="Log out"
@@ -885,7 +927,7 @@ export default function CashierDashboard({ user, onLogout }: CashierDashboardPro
                               isOutOfStock
                                 ? 'bg-red-100 text-red-700'
                                 : !isTracked
-                                  ? 'bg-emerald-50 text-emerald-700'
+                                  ? 'bg-slate-200 text-slate-900'
                                   : isLowStock
                                     ? 'bg-gray-100 text-gray-900'
                                     : 'bg-slate-100 text-slate-600'
@@ -1042,7 +1084,7 @@ export default function CashierDashboard({ user, onLogout }: CashierDashboardPro
                 )}
                 {heldCarts.length > 0 && (
                   <button onClick={() => { setShowCartModal(false); setShowHeldCartsModal(true); }} className="text-[11px] bg-black hover:bg-gray-800 text-white px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer">
-                    Hold ({heldCarts.length})
+                    Held ({heldCarts.length})
                   </button>
                 )}
                 {cart.length > 0 && (
@@ -1126,7 +1168,7 @@ export default function CashierDashboard({ user, onLogout }: CashierDashboardPro
               </button>
             </div>
             <div className="flex-1 overflow-y-auto android-scroll p-4">
-              <div className="bg-white p-5 border border-slate-200/80 shadow-premium rounded-2xl space-y-4 max-w-sm mx-auto">
+              <div className="print-area bg-white p-5 border border-slate-200/80 shadow-premium rounded-2xl space-y-4 max-w-sm mx-auto">
                 <div className="text-center space-y-1">
                   {businessProfile.logo_url ? (
                     <img src={businessProfile.logo_url} alt="Logo" className="w-14 h-14 object-contain mx-auto rounded-xl mb-1" />
@@ -1174,7 +1216,7 @@ export default function CashierDashboard({ user, onLogout }: CashierDashboardPro
                 <div className="border-t border-dashed border-slate-300 pt-3 text-[11px] space-y-1.5">
                   {(() => {
                     const receiptSubtotal = completedSale.items.reduce((sum, item) => sum + (Number(item?.total) || 0), 0);
-                    const receiptTax = Math.max(0, Number((completedSale.total_amount - (receiptSubtotal - (completedSale.discount || 0))).toFixed(2)));
+                    const receiptTax = Math.max(0, Number(completedSale.tax) || 0);
                     return (
                       <>
                         <div className="flex justify-between">
@@ -1349,7 +1391,7 @@ export default function CashierDashboard({ user, onLogout }: CashierDashboardPro
                     </div>
                   ) : (
                     pairedDevices.map(dev => {
-                      const isThisConnected = btConnected && printerName === dev.name;
+                      const isThisConnected = btConnected && printerAddress === dev.address;
                       return (
                         <div
                           key={dev.address}
@@ -1400,7 +1442,31 @@ export default function CashierDashboard({ user, onLogout }: CashierDashboardPro
             <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
               <button
                 type="button"
-                onClick={() => handlePrintThermalSlip()}
+                onClick={() => {
+                  const testSale: SaleWithItems = completedSale || {
+                    id: 'TEST-0001',
+                    cashier_id: user.id,
+                    cashier_name: user.name,
+                    branch_id: user.branch_id,
+                    branch_name: user.branch_name || 'Main Store',
+                    total_amount: 1000,
+                    discount: 0,
+                    tax: 0,
+                    payment_method: 'cash',
+                    created_at: new Date().toISOString(),
+                    items: [{
+                      id: 'test-item-1',
+                      sale_id: 'TEST-0001',
+                      product_id: 'test-prod',
+                      product_name: 'Test Receipt Item',
+                      quantity: 1,
+                      unit_price: 1000,
+                      unit_cost: 0,
+                      total: 1000,
+                    }],
+                  };
+                  void handlePrintThermalSlip(testSale);
+                }}
                 disabled={!btConnected || isPrintingSlip}
                 className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 disabled:opacity-40"
               >

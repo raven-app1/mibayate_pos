@@ -29,6 +29,7 @@ const mockSales: SaleWithItems[] = [
     customer_phone: '0912345678',
     total_amount: 5000,
     discount: 0,
+    tax: 0,
     payment_method: 'cash',
     created_at: '2026-10-25T10:00:00Z',
     items: [
@@ -53,6 +54,7 @@ const mockSales: SaleWithItems[] = [
     customer_phone: '0998765432',
     total_amount: 15000,
     discount: 0,
+    tax: 0,
     payment_method: 'kpay',
     created_at: '2026-10-26T14:30:00Z',
     items: [
@@ -77,6 +79,7 @@ const mockSales: SaleWithItems[] = [
     customer_phone: '0955511223',
     total_amount: 2500,
     discount: 0,
+    tax: 0,
     payment_method: 'wavepay',
     created_at: '2026-10-27T08:15:00Z',
     items: [

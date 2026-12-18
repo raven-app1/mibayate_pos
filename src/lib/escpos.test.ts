@@ -17,6 +17,7 @@ describe('escpos receipt', () => {
     branch_name: 'Main Branch',
     total_amount: 35000,
     discount: 5000,
+    tax: 0,
     payment_method: 'cash',
     created_at: '2026-10-27T10:00:00.000Z',
     items: [

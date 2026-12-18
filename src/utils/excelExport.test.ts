@@ -15,6 +15,7 @@ const mockSales: SaleWithItems[] = [
     customer_phone: '0912345678',
     payment_method: 'cash',
     discount: 500,
+    tax: 0,
     total_amount: 15000,
     items: [
       {
@@ -50,6 +51,7 @@ const mockSales: SaleWithItems[] = [
     customer_phone: '',
     payment_method: 'mobile',
     discount: 0,
+    tax: 0,
     total_amount: 8000,
     items: [
       {

@@ -205,7 +205,7 @@ export function buildEscPosReceipt(
   }
 
   const subtotal = items.reduce((sum, it) => sum + (Number(it.total) || 0), 0);
-  const tax = Math.max(0, Number((sale.total_amount - (subtotal - (sale.discount || 0))).toFixed(2)));
+  const tax = Math.max(0, Number(sale.tax) || 0);
 
   cmds.push(separator('-', charsPerLine));
   cmds.push(text(receiptRow('Subtotal:', `${subtotal.toLocaleString()} ${currency}`, charsPerLine)));
@@ -239,6 +239,39 @@ export function buildEscPosReceipt(
   return concat(...cmds);
 }
 
+function wrapCanvasText(ctx: CanvasRenderingContext2D, input: string, maxWidth: number): string[] {
+  const textValue = (input || '').trim();
+  if (!textValue) return [];
+  const words = textValue.split(/\s+/);
+  const lines: string[] = [];
+  let current = '';
+
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      current = candidate;
+      continue;
+    }
+    if (current) lines.push(current);
+    if (ctx.measureText(word).width <= maxWidth) {
+      current = word;
+      continue;
+    }
+    let chunk = '';
+    for (const ch of Array.from(word)) {
+      if (ctx.measureText(chunk + ch).width > maxWidth && chunk) {
+        lines.push(chunk);
+        chunk = ch;
+      } else {
+        chunk += ch;
+      }
+    }
+    current = chunk;
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
 export function renderRasterReceipt(
   sale: SaleWithItems,
   business: BusinessProfile,
@@ -255,11 +288,40 @@ export function renderRasterReceipt(
 
   const items = sale.items || [];
   const subtotal = items.reduce((sum, it) => sum + (Number(it.total) || 0), 0);
-  const tax = Math.max(0, Number((sale.total_amount - (subtotal - (sale.discount || 0))).toFixed(2)));
+  const tax = Math.max(0, Number(sale.tax) || 0);
 
-  const baseLines = 18;
-  const itemLines = items.length * 2.8;
-  const estimatedHeight = Math.round((baseLines + itemLines) * 26 + 180);
+  const fontStack = '"MiBayate Myanmar Print", "Noto Sans Myanmar", "Myanmar Text", sans-serif';
+  const measureCanvas = document.createElement('canvas');
+  const mctx = measureCanvas.getContext('2d');
+  if (!mctx) return null;
+
+  mctx.font = `700 24px ${fontStack}`;
+  const titleLines = wrapCanvasText(mctx, business.name || 'RETAIL SHOP', printableWidth);
+  mctx.font = `400 14px ${fontStack}`;
+  const taglineLines = business.tagline ? wrapCanvasText(mctx, business.tagline, printableWidth) : [];
+  mctx.font = `400 13px ${fontStack}`;
+  const addressLines = business.address ? wrapCanvasText(mctx, business.address, printableWidth) : [];
+  mctx.font = `700 14px ${fontStack}`;
+  const wrappedItems = items.map(item => ({
+    item,
+    nameLines: wrapCanvasText(mctx, item.product_name, printableWidth),
+  }));
+  const footerNote = business.receipt_footer || 'Thank you for shopping with us! Please come again.';
+  mctx.font = `500 13px ${fontStack}`;
+  const footerLines = wrapCanvasText(mctx, footerNote, printableWidth);
+
+  const estimatedHeight =
+    margin * 2 +
+    titleLines.length * 26 +
+    taglineLines.length * 20 +
+    addressLines.length * 18 +
+    (business.phone ? 18 : 0) +
+    (sale.customer_name ? 20 : 0) +
+    (sale.discount && sale.discount > 0 ? 20 : 0) +
+    (tax > 0 ? 20 : 0) +
+    wrappedItems.reduce((sum, entry) => sum + entry.nameLines.length * 18 + 24, 0) +
+    footerLines.length * 18 +
+    360;
 
   const canvas = document.createElement('canvas');
   canvas.width = widthDots;
@@ -272,19 +334,21 @@ export function renderRasterReceipt(
   ctx.fillStyle = '#000';
   ctx.textBaseline = 'alphabetic';
 
-  const fontStack = '"MiBayate Myanmar Print", "Noto Sans Myanmar", "Myanmar Text", sans-serif';
-
   let y = margin + 20;
 
   ctx.font = `700 24px ${fontStack}`;
   ctx.textAlign = 'center';
-  ctx.fillText(business.name || 'RETAIL SHOP', widthDots / 2, y);
-  y += 24;
+  for (const line of titleLines) {
+    ctx.fillText(line, widthDots / 2, y);
+    y += 26;
+  }
 
-  if (business.tagline) {
+  if (taglineLines.length > 0) {
     ctx.font = `400 14px ${fontStack}`;
-    ctx.fillText(business.tagline, widthDots / 2, y);
-    y += 20;
+    for (const line of taglineLines) {
+      ctx.fillText(line, widthDots / 2, y);
+      y += 20;
+    }
   }
 
   ctx.font = `700 15px ${fontStack}`;
@@ -296,10 +360,12 @@ export function renderRasterReceipt(
     ctx.fillText('Tel: ' + business.phone, widthDots / 2, y);
     y += 18;
   }
-  if (business.address) {
+  if (addressLines.length > 0) {
     ctx.font = `400 13px ${fontStack}`;
-    ctx.fillText(business.address, widthDots / 2, y);
-    y += 18;
+    for (const line of addressLines) {
+      ctx.fillText(line, widthDots / 2, y);
+      y += 18;
+    }
   }
 
   const drawDashedLine = (currY: number) => {
@@ -346,11 +412,13 @@ export function renderRasterReceipt(
   drawDashedLine(y);
   y += 18;
 
-  for (const item of items) {
+  for (const { item, nameLines } of wrappedItems) {
     ctx.font = `700 14px ${fontStack}`;
     ctx.textAlign = 'left';
-    ctx.fillText(item.product_name, margin, y);
-    y += 18;
+    for (const line of nameLines) {
+      ctx.fillText(line, margin, y);
+      y += 18;
+    }
 
     ctx.font = `400 13px ${fontStack}`;
     ctx.textAlign = 'left';
@@ -412,11 +480,13 @@ export function renderRasterReceipt(
   ctx.fillText(`*${barcodeValue}*`, widthDots / 2, y);
   y += 20;
 
-  const footerNote = business.receipt_footer || 'Thank you for shopping with us! Please come again.';
   ctx.font = `500 13px ${fontStack}`;
   ctx.textAlign = 'center';
-  ctx.fillText(footerNote, widthDots / 2, y);
-  y += 28;
+  for (const line of footerLines) {
+    ctx.fillText(line, widthDots / 2, y);
+    y += 18;
+  }
+  y += 12;
 
   const actualHeight = y;
   const packedCanvas = document.createElement('canvas');
@@ -438,8 +508,12 @@ export async function printSaleSlip(
   const allText = [
     business.name,
     business.tagline,
+    business.phone,
+    business.address,
     sale.branch_name,
     sale.cashier_name,
+    sale.customer_name,
+    sale.payment_method,
     ...(sale.items || []).map(it => it.product_name),
     business.receipt_footer,
   ].filter(Boolean).join(' ');
