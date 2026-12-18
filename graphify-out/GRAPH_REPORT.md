@@ -1,23 +1,23 @@
-# Graph Report - mibayate_pos  (2026-08-18)
+# Graph Report - mibayate_pos  (2026-12-18)
 
 ## Corpus Check
-- 234 files · ~307,325 words
+- 271 files · ~352,168 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 2902 nodes · 4206 edges · 214 communities (163 shown, 51 thin omitted)
-- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 59 edges (avg confidence: 0.53)
+- 3073 nodes · 4680 edges · 230 communities (172 shown, 53 thin omitted)
+- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 41 edges (avg confidence: 0.87)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `3ac3e95c`
+- Built from commit: `16b1063a`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - validate_data.py
 - gray
-- escpos.ts
+- LabelGeneratorTab
 - validate.py
 - dependencies
 - devDependencies
@@ -75,11 +75,11 @@
 - TestTailwindConfigGenerator
 - design_system.py
 - OwnerDashboard.tsx
-- CashierSalesHistory.tsx
+- format.ts
 - Logo Usage Rules
 - Component Specifications
 - shadcn/ui Accessibility Patterns
-- Product
+- Branch
 - html-token-validator.py
 - search
 - Asset Approval Checklist
@@ -93,7 +93,7 @@
 - Workflow
 - Design System
 - Tailwind CSS Customization
-- CashierDashboard.tsx
+- BarcodeScannerModal.tsx
 - TailwindConfigGenerator
 - BM25
 - read_rows
@@ -136,7 +136,7 @@
 - Token Architecture
 - design-tokens-starter.json
 - _select_palette_for_mode
-- BM25
+- tspl.ts
 - Primitive Tokens
 - validate-tokens.cjs
 - card
@@ -149,7 +149,7 @@
 - inject-brand-context.cjs
 - CIP Design Style Guide
 - embed-tokens.cjs
-- primitive
+- duration
 - patch
 - test_tailwind_config_gen.py
 - Brand
@@ -167,25 +167,25 @@
 - generate_design_system
 - radius
 - _row_identities
-- format_ascii_box
+- LabelGeneratorTab.tsx
 - Slides Reference
 - HTML Slide Template
 - HTML Slide Template
-- shadow
+- sm
 - Slides
 - Brand Guidelines Template
 - $type
 - radius
 - lg
 - package.json
-- default
-- md
+- supabase.ts
+- CashierDashboard.tsx
 - none
 - test_sync_brand_to_tokens.py
 - main
 - destructive-foreground
 - muted
-- primary
+- escpos.ts
 - primary-foreground
 - ring
 - secondary-foreground
@@ -216,38 +216,54 @@
 - .test_base_config_structure
 - .test_default_content_paths_react
 - .test_default_content_paths_vue
-- @capacitor/cli
+- labelRaster.ts
 - @capacitor/core
 - react
 - react-hook-form
-- @supabase/supabase-js
+- persist_design_system
 - @tailwindcss/vite
-- vite
-- zod
+- check-zxing-wasm.mjs
+- code128.ts
+- CashierSalesHistory.tsx
+- tax.ts
+- padding-y
+- xl
+- destructive
+- patch-android-camera.mjs
+- react-dom
+- @shoerofi/capacitor-bluetooth-serial
+- xlsx
+- zustand
+- assets.d.ts
+- PrinterSettings.tsx
+- 16
+- 1
+- 3
+- 8
 
 ## God Nodes (most connected - your core abstractions)
 1. `TailwindConfigGenerator` - 58 edges
-2. `DesignSystemGenerator` - 48 edges
-3. `search()` - 43 edges
+2. `search()` - 43 edges
+3. `UserProfile` - 41 edges
 4. `TestTailwindConfigGenerator` - 35 edges
 5. `search_stack()` - 35 edges
-6. `UserProfile` - 35 edges
+6. `DesignSystemGenerator` - 35 edges
 7. `ShadcnInstaller` - 34 edges
-8. `TestShadcnInstaller` - 26 edges
-9. `LabelGeneratorTab()` - 25 edges
-10. `Branch` - 25 edges
+8. `LabelGeneratorTab()` - 29 edges
+9. `Product` - 29 edges
+10. `formatCurrency()` - 29 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Supabase Offline Fallback Rationale` --semantically_similar_to--> `Profiles Table`  [INFERRED] [semantically similar]
   AGENTS.md → supabase_schema.txt
 - `TestBm25CoreBehavior` --uses--> `BM25`  [INFERRED]
   .agents/skills/ui-ux-pro-max/scripts/tests/test_core.py → .agents/skills/design/scripts/cip/core.py
-- `TestDomainDetection` --uses--> `BM25`  [INFERRED]
+- `TestTokenizer` --uses--> `BM25`  [INFERRED]
   .agents/skills/ui-ux-pro-max/scripts/tests/test_core.py → .agents/skills/design/scripts/cip/core.py
-- `TestPersistence` --uses--> `BM25`  [INFERRED]
-  .agents/skills/ui-ux-pro-max/scripts/tests/test_core.py → .agents/skills/design/scripts/cip/core.py
-- `TestReasoningMatch` --uses--> `BM25`  [INFERRED]
-  .agents/skills/ui-ux-pro-max/scripts/tests/test_core.py → .agents/skills/design/scripts/cip/core.py
+- `TestShadcnInstaller` --uses--> `ShadcnInstaller`  [INFERRED]
+  .agents/skills/ui-styling/scripts/tests/test_shadcn_add.py → .agents/skills/ui-styling/scripts/shadcn_add.py
+- `TestGeneratedConfigIsValidJs` --uses--> `TailwindConfigGenerator`  [INFERRED]
+  .agents/skills/ui-styling/scripts/tests/test_tailwind_config_gen.py → .agents/skills/ui-styling/scripts/tailwind_config_gen.py
 
 ## Import Cycles
 - None detected.
@@ -256,7 +272,7 @@
 - **Multi-branch Architecture Data Models** — supabase_schema_branches, supabase_schema_products, supabase_schema_sales, supabase_schema_cash_flow [EXTRACTED 1.00]
 - **Sales Transaction Processing Flow** — supabase_schema_sales, supabase_schema_sale_items, supabase_schema_inventory_transactions [EXTRACTED 1.00]
 
-## Communities (214 total, 51 thin omitted)
+## Communities (230 total, 53 thin omitted)
 
 ### Community 0 - "validate_data.py"
 Cohesion: 0.08
@@ -266,9 +282,9 @@ Nodes (45): read_rows(), TestAccessibilityGuidance, TestChartsTypographyAndIcons
 Cohesion: 0.05
 Nodes (53): $type, $value, $type, $value, $type, $value, $type, $value (+45 more)
 
-### Community 2 - "escpos.ts"
-Cohesion: 0.08
-Nodes (79): BarcodePrintModal(), BarcodePrintModalProps, clamp(), parseMm(), BarcodeSVG(), BarcodeSVGProps, CODE128_PATTERNS, clamp() (+71 more)
+### Community 2 - "LabelGeneratorTab"
+Cohesion: 0.25
+Nodes (28): BarcodePrintModal(), CashierDashboard(), formatPaymentMethodLabel(), getQuickCashOptions(), LabelGeneratorTab(), PrinterSettings(), SingleLabelModal(), getPrintableMm() (+20 more)
 
 ### Community 3 - "validate.py"
 Cohesion: 0.06
@@ -276,7 +292,7 @@ Nodes (56): benchmark_pair(), count_tokens(), main(), print_table(), Path, main(
 
 ### Community 4 - "dependencies"
 Cohesion: 0.09
-Nodes (23): @capacitor/android, @capacitor/app, @hookform/resolvers, lucide-react, dependencies, @capacitor/android, @capacitor/app, @hookform/resolvers (+15 more)
+Nodes (23): @capacitor/android, @capacitor/app, @capacitor/cli, @hookform/resolvers, lucide-react, dependencies, @capacitor/android, @capacitor/app (+15 more)
 
 ### Community 5 - "devDependencies"
 Cohesion: 0.09
@@ -303,8 +319,8 @@ Cohesion: 0.20
 Nodes (9): background_color, description, display, icons, name, orientation, short_name, start_url (+1 more)
 
 ### Community 11 - "vercel.json"
-Cohesion: 0.40
-Nodes (4): buildCommand, framework, outputDirectory, rewrites
+Cohesion: 0.33
+Nodes (5): buildCommand, framework, headers, outputDirectory, rewrites
 
 ### Community 17 - "caveman-compress/README.md"
 Cohesion: 0.09
@@ -375,24 +391,24 @@ Cohesion: 0.40
 Nodes (4): caveman-learn skill, Honesty, Install, What it does
 
 ### Community 47 - "realtimeSync.ts"
-Cohesion: 0.31
-Nodes (13): handleCustomDataChange(), handleOnline(), handleVisibilityOrFocus(), listeners, notifyDataChanged(), notifyListeners(), setupRealtimeChannel(), startSyncEngine() (+5 more)
+Cohesion: 0.32
+Nodes (13): handleCustomDataChange(), handleOnline(), handleVisibilityOrFocus(), listeners, notifyDataChanged(), notifyListeners(), scheduleSyncRun(), setupRealtimeChannel() (+5 more)
 
 ### Community 48 - "slide_search_core.py"
 Cohesion: 0.08
 Nodes (36): format_context(), format_result(), main(), Format a single search result for display, Format contextual recommendations for display., BM25, calculate_pattern_break(), detect_domain() (+28 more)
 
 ### Community 49 - "types.ts"
-Cohesion: 0.11
-Nodes (34): CashierSalesHistoryProps, BranchesTabProps, CashFlowTab(), CashFlowTabProps, DeleteRequestsTabProps, BranchModal(), BranchModalProps, CashFlowModal() (+26 more)
+Cohesion: 0.07
+Nodes (39): CartItem, CsvImportModal(), CsvImportModalProps, parseProductCsv(), parseRfc4180Rows(), parseStrictNonNegativeNumber(), unwrapExcelTextLiteral(), OverviewTabProps (+31 more)
 
 ### Community 50 - "search"
-Cohesion: 0.08
-Nodes (37): detect_domain(), get_cip_brief(), _load_csv(), Load CSV and return list of dicts, Core search function using BM25, Auto-detect the most relevant domain from query, Main search function with auto-domain detection, Search across all domains and combine results (+29 more)
+Cohesion: 0.07
+Nodes (42): BM25, detect_domain(), get_cip_brief(), _load_csv(), Load CSV and return list of dicts, Core search function using BM25, Auto-detect the most relevant domain from query, Main search function with auto-domain detection (+34 more)
 
 ### Community 51 - "App.tsx"
-Cohesion: 0.21
-Nodes (15): App(), ExitPrompt(), OfflineSyncBar(), PullToRefresh(), PullToRefreshProps, depthState(), handleCapacitorBackButton(), handleKeyDown() (+7 more)
+Cohesion: 0.17
+Nodes (18): App(), ExitPrompt(), MAINTENANCE_MODE, OfflineSyncBar(), PullToRefresh(), PullToRefreshProps, depthState(), handleCapacitorBackButton() (+10 more)
 
 ### Community 52 - "Brand Guidelines v1.0"
 Cohesion: 0.05
@@ -407,16 +423,16 @@ Cohesion: 0.06
 Nodes (35): 1. Visual Communication First, 2. Minimal Text Integration, 3. Expert Craftsmanship, 4. Systematic Patterns, Analog Meditation, Approach, Canvas Boundaries, Canvas Design System (+27 more)
 
 ### Community 55 - "scripts/core.py"
-Cohesion: 0.10
-Nodes (34): _contains_phrase(), _domain_keywords(), _exact_match_diagnostic(), _file_signature(), _get_bm25(), _legacy_successor_guidance(), _load_csv(), _load_csv_snapshot() (+26 more)
+Cohesion: 0.09
+Nodes (36): _contains_phrase(), _domain_keywords(), _exact_match_diagnostic(), _exact_stack_identifier(), _file_signature(), _get_bm25(), _legacy_successor_guidance(), _load_csv() (+28 more)
 
 ### Community 56 - "Prerequisites"
 Cohesion: 0.06
 Nodes (34): Accessibility, Available Domains, Available Stacks, Common Rules for Professional UI, Common Sticking Points, Example Workflow, How to Use This Skill, Icons & Visual Elements (+26 more)
 
 ### Community 57 - "spacing"
-Cohesion: 0.06
-Nodes (34): $type, $value, $type, $value, $type, $value, $type, $value (+26 more)
+Cohesion: 0.09
+Nodes (22): $type, $value, $type, $value, $type, $value, $type, $value (+14 more)
 
 ### Community 58 - "Form & Input Components"
 Cohesion: 0.06
@@ -427,8 +443,8 @@ Cohesion: 0.06
 Nodes (32): 1. Mobile-First Design, 2. Consistent Breakpoint Usage, 3. Test at Breakpoint Boundaries, 4. Use Container for Content Width, 5. Progressive Enhancement, 6. Avoid Too Many Breakpoints, Best Practices, Breakpoint System (+24 more)
 
 ### Community 60 - "search_stack"
-Cohesion: 0.10
-Nodes (8): _exact_stack_identifier(), Resolve a standalone API identifier even when its BM25 IDF is low., Search stack-specific guidelines, search_stack(), _rows(), TestNativeDesktopStackFreshness, _rows(), TestWebStackFreshness
+Cohesion: 0.11
+Nodes (6): Search stack-specific guidelines, search_stack(), _rows(), TestNativeDesktopStackFreshness, _rows(), TestWebStackFreshness
 
 ### Community 61 - "Typography Specifications"
 Cohesion: 0.06
@@ -439,16 +455,16 @@ Cohesion: 0.06
 Nodes (16): Test adding colors multiple times., Test adding full color palette., Test adding custom spacing., Test adding custom breakpoints., Test TailwindConfigGenerator class., Test generating TypeScript configuration., Test validating config with empty theme extensions., Test writing configuration to file. (+8 more)
 
 ### Community 63 - "design_system.py"
-Cohesion: 0.10
-Nodes (24): _detect_page_type(), format_markdown(), format_master_md(), format_page_override_md(), _generate_intelligent_overrides(), persist_design_system(), Path, _query_wants_dark() (+16 more)
+Cohesion: 0.13
+Nodes (17): ansi_ljust(), format_ascii_box(), format_markdown(), hex_to_ansi(), _query_wants_dark(), True when a styles.csv row describes itself as dark-first., True when the query explicitly asks for a dark theme., Resolve the mode the rest of the output has to agree with. (+9 more)
 
 ### Community 64 - "OwnerDashboard.tsx"
-Cohesion: 0.13
-Nodes (22): Auth(), AuthProps, CashierDashboardProps, ChangePasswordTab(), ChangePasswordTabProps, BranchesTab(), CashiersTab(), CashiersTabProps (+14 more)
+Cohesion: 0.18
+Nodes (18): BranchesTab(), BranchesTabProps, CashiersTab(), CashiersTabProps, TransactionsTab(), TransactionsTabProps, DeleteRequestsTab(), DeleteRequestsTabProps (+10 more)
 
-### Community 65 - "CashierSalesHistory.tsx"
-Cohesion: 0.10
-Nodes (20): DatePreset, PaymentFilter, SortOption, StatusFilter, ViewMode, PerformanceChartMetric, PerformancePeriodPreset, PerformanceSortBy (+12 more)
+### Community 65 - "format.ts"
+Cohesion: 0.16
+Nodes (28): CashFlowTab(), MonthData, MonthlyProfitView(), OverviewTab(), SalesAnalytics, SaleReportTab(), CashFlowType, autoFitColumns() (+20 more)
 
 ### Community 66 - "Logo Usage Rules"
 Cohesion: 0.07
@@ -462,9 +478,9 @@ Nodes (28): Alert, Anatomy, Anatomy, Anatomy, Anatomy, Anatomy, Badge, Button (+
 Cohesion: 0.07
 Nodes (28): Accordion, Alert, ARIA Labels, Checkbox and Radio, Color Contrast, Command Palette Navigation, Component-Specific Patterns, Dialog/Modal Navigation (+20 more)
 
-### Community 69 - "Product"
-Cohesion: 0.09
-Nodes (22): CartItem, CsvImportModal(), CsvImportModalProps, OverviewTab(), OverviewTabProps, SalesAnalytics, ProductsTab(), ProductsTabProps (+14 more)
+### Community 69 - "Branch"
+Cohesion: 0.14
+Nodes (18): CashFlowTabProps, MonthlyProfitViewProps, PerformanceChartMetric, PerformancePeriodPreset, PerformanceSortBy, StaffPerformanceTab(), StaffPerformanceTabProps, BranchModal() (+10 more)
 
 ### Community 70 - "html-token-validator.py"
 Cohesion: 0.13
@@ -518,17 +534,17 @@ Nodes (22): Best Practices, Chart.js Integration, Command, Component Spec Patter
 Cohesion: 0.09
 Nodes (22): @apply Directive, Best Practices, Color Customization, Complete Tailwind Config, Configuration Examples, Content Configuration, Custom Color Palette, Custom Font Sizes (+14 more)
 
-### Community 83 - "CashierDashboard.tsx"
-Cohesion: 0.19
-Nodes (20): BarcodeScannerModal(), BarcodeScannerModalProps, CashierDashboard(), formatPaymentMethodLabel(), getQuickCashOptions(), HeldCart, MobileWalletType, CashierSalesHistory() (+12 more)
+### Community 83 - "BarcodeScannerModal.tsx"
+Cohesion: 0.13
+Nodes (17): BarcodeScannerModal(), BarcodeScannerModalProps, CameraStatus, ClassifiedCameraError, classifyCameraError(), isErrorStatus(), isRearLabel(), SCAN_FORMATS (+9 more)
 
 ### Community 84 - "TailwindConfigGenerator"
 Cohesion: 0.10
 Nodes (12): main(), Add custom font families. Args: fonts: Dict of font_type: [font_names] e.g.,…, Add custom spacing values. Args: spacing: Dict of name: value e.g., {'18':…, Add custom breakpoints. Args: breakpoints: Dict of name: width e.g., {'3xl':…, Add plugin requirements. Args: plugins: List of plugin names e.g.,…, Get plugin recommendations based on configuration. Returns: List of recommended…, Generate Tailwind CSS configuration files., Validate configuration. Returns: Tuple of (valid, message) (+4 more)
 
 ### Community 85 - "BM25"
-Cohesion: 0.13
-Nodes (8): BM25, BM25 ranking algorithm for text search, Lowercase, normalize synonyms, split, remove punctuation, filter stopwords, Build BM25 index from documents, Score all documents against query, All indexed terms, for suggestion/typo-recovery purposes., TestBm25CoreBehavior, TestTokenizer
+Cohesion: 0.11
+Nodes (9): BM25, BM25 ranking algorithm for text search, Lowercase, normalize synonyms, split, remove punctuation, filter stopwords, Build BM25 index from documents, Score all documents against query, All indexed terms, for suggestion/typo-recovery purposes., TestBm25CoreBehavior, TestDiagnosticsContracts (+1 more)
 
 ### Community 86 - "read_rows"
 Cohesion: 0.15
@@ -560,7 +576,7 @@ Nodes (18): 1. Wordmark (Logotype), 2. Lettermark (Monogram), 3. Pictorial Mark 
 
 ### Community 93 - "color"
 Cohesion: 0.11
-Nodes (19): $type, $value, background, destructive, foreground, muted-foreground, primary-hover, secondary (+11 more)
+Nodes (19): $type, $value, background, foreground, muted-foreground, primary, primary-hover, secondary (+11 more)
 
 ### Community 94 - "Brand Consistency Checklist"
 Cohesion: 0.11
@@ -663,8 +679,8 @@ Cohesion: 0.14
 Nodes (13): Card Styles, Component Variants, CSS Structures, Feature Grid (3 columns), Layout Decision Flow, Layout Patterns, Layout Selection by Use Case, Metric Styles (+5 more)
 
 ### Community 120 - "uiScale.ts"
-Cohesion: 0.22
-Nodes (12): applyUiScale(), DEFAULT_UI_SCALE, getStoredUiScale(), initUiScale(), MAX_UI_SCALE, MIN_UI_SCALE, saveUiScale(), STEP_UI_SCALE (+4 more)
+Cohesion: 0.21
+Nodes (11): applyUiScale(), DEFAULT_UI_SCALE, getStoredUiScale(), initUiScale(), MAX_UI_SCALE, MIN_UI_SCALE, saveUiScale(), STEP_UI_SCALE (+3 more)
 
 ### Community 121 - "update.md"
 Cohesion: 0.15
@@ -686,9 +702,9 @@ Nodes (12): component, $type, $value, dark, semantic, $schema, $type, $value (+4
 Cohesion: 0.22
 Nodes (7): _contrast_ratio(), _derive_dark_palette(), WCAG contrast ratio for two hex colors, or None if either is invalid., Keep product brand tokens while deriving accessible dark surfaces., Pick the highest-ranked palette matching the resolved mode. Only the dark case…, _select_palette_for_mode(), TestPaletteSelection
 
-### Community 126 - "BM25"
-Cohesion: 0.20
-Nodes (6): BM25, BM25 ranking algorithm for text search, Lowercase, split, remove punctuation, filter short words, Build BM25 index from documents, Score all documents against query, TestDiagnosticsContracts
+### Community 126 - "tspl.ts"
+Cohesion: 0.17
+Nodes (29): normalizeBarcodeValue(), cropRaster(), hasNonAscii(), measureTextBlockHeight(), PositionedRasterImage, RasterImage, buildTsplLabel(), buildTsplRasterLabel() (+21 more)
 
 ### Community 127 - "Primitive Tokens"
 Cohesion: 0.17
@@ -703,8 +719,8 @@ Cohesion: 0.20
 Nodes (12): $type, $value, bg, bg, padding, shadow, card, bg (+4 more)
 
 ### Community 130 - "input"
-Cohesion: 0.20
-Nodes (12): padding-x, padding-y, input, $type, $value, focus-ring, padding-x, padding-y (+4 more)
+Cohesion: 0.29
+Nodes (8): padding-x, input, $type, $value, focus-ring, padding-x, $type, $value
 
 ### Community 131 - "ShadcnInstaller"
 Cohesion: 0.20
@@ -738,9 +754,9 @@ Nodes (10): Bold Dynamic, CIP Design Style Guide, Classic Traditional, Color Psy
 Cohesion: 0.18
 Nodes (8): args, fs, minimal, MINIMAL_TOKENS, path, projectRoot, tokensPath, wrapStyle
 
-### Community 139 - "primitive"
-Cohesion: 0.18
-Nodes (11): fast, normal, slow, $type, $value, $type, $value, primitive (+3 more)
+### Community 139 - "duration"
+Cohesion: 0.20
+Nodes (10): fast, normal, slow, $type, $value, $type, $value, duration (+2 more)
 
 ### Community 140 - "patch"
 Cohesion: 0.18
@@ -787,8 +803,8 @@ Cohesion: 0.22
 Nodes (3): read_rows(), TestTextLayoutDataContracts, TestTextLayoutRetrieval
 
 ### Community 151 - "scripts"
-Cohesion: 0.20
-Nodes (10): scripts, build, cap:android, cap:open, cap:sync, clean, dev, lint (+2 more)
+Cohesion: 0.18
+Nodes (11): scripts, build, cap:android, cap:open, cap:sync, clean, dev, lint (+3 more)
 
 ### Community 152 - "sync-brand-to-tokens.cjs"
 Cohesion: 0.33
@@ -803,16 +819,16 @@ Cohesion: 0.25
 Nodes (5): generate_design_system(), Main entry point for design system generation. Args: query: Search query (e.g.,…, format_output(), Format results for Claude consumption (token-optimized), TestPersistence
 
 ### Community 155 - "radius"
-Cohesion: 0.29
-Nodes (8): xl, $type, $value, radius, full, xl, $type, $value
+Cohesion: 0.19
+Nodes (14): $type, $value, $type, $value, $type, $value, primitive, radius (+6 more)
 
 ### Community 156 - "_row_identities"
 Cohesion: 0.25
 Nodes (8): _exact_row_identity(), Suggest complete public identities so a retry can bypass score thresholds., Return non-empty public identities from ordinary and alias fields., Resolve an explicit style identity without opening generic variant ranking., Return one row whose stable public identity exactly matches the query., _row_identities(), _style_identity(), _suggest_identities()
 
-### Community 157 - "format_ascii_box"
-Cohesion: 0.25
-Nodes (8): ansi_ljust(), format_ascii_box(), hex_to_ansi(), Convert hex color to ANSI True Color swatch (██) with fallback., Like str.ljust but accounts for zero-width ANSI escape sequences., Create a Unicode section separator: ├─── NAME ───...┤, Format design system as Unicode box with ANSI color swatches., section_header()
+### Community 157 - "LabelGeneratorTab.tsx"
+Cohesion: 0.11
+Nodes (24): BarcodePrintModalProps, clamp(), parseMm(), clamp(), DesignerTab, FontSizeControl(), LabelGeneratorTabProps, parseMm() (+16 more)
 
 ### Community 158 - "Slides Reference"
 Cohesion: 0.29
@@ -826,9 +842,9 @@ Nodes (6): Animation Classes, Background Images, Base Structure, Chart.js Integr
 Cohesion: 0.29
 Nodes (6): Animation Classes, Background Images, Base Structure, Chart.js Integration, CSS Variables Reference, HTML Slide Template
 
-### Community 161 - "shadow"
-Cohesion: 0.47
-Nodes (6): sm, shadow, sm, sm, $type, $value
+### Community 161 - "sm"
+Cohesion: 0.60
+Nodes (5): sm, sm, sm, $type, $value
 
 ### Community 162 - "Slides"
 Cohesion: 0.33
@@ -854,13 +870,13 @@ Nodes (5): lg, $type, $value, lg, lg
 Cohesion: 0.40
 Nodes (4): name, private, type, version
 
-### Community 168 - "default"
-Cohesion: 0.67
-Nodes (4): $type, $value, default, default
+### Community 168 - "supabase.ts"
+Cohesion: 0.11
+Nodes (15): ServerMaintenance(), ServerMaintenanceProps, SetupBanner(), SUPABASE_SCHEMA_SQL, checkBarcodeExistsInDb(), checkSkuExistsInDb(), collectProductCodes(), generateUniqueBarcode() (+7 more)
 
-### Community 169 - "md"
-Cohesion: 0.67
-Nodes (4): $type, $value, md, md
+### Community 169 - "CashierDashboard.tsx"
+Cohesion: 0.15
+Nodes (16): Auth(), AuthProps, CashierDashboardProps, HeldCart, MobileWalletType, mockProducts, mockUser, ChangePasswordTab() (+8 more)
 
 ### Community 170 - "none"
 Cohesion: 0.67
@@ -874,9 +890,9 @@ Nodes (3): destructive-foreground, $type, $value
 Cohesion: 0.67
 Nodes (3): muted, $type, $value
 
-### Community 175 - "primary"
-Cohesion: 0.67
-Nodes (3): primary, $type, $value
+### Community 175 - "escpos.ts"
+Cohesion: 0.19
+Nodes (21): Align, barcode(), BarcodeType, buildEscPosReceipt(), concat(), cut(), feed(), init() (+13 more)
 
 ### Community 176 - "primary-foreground"
 Cohesion: 0.67
@@ -890,25 +906,81 @@ Nodes (3): ring, $type, $value
 Cohesion: 0.67
 Nodes (3): secondary-foreground, $type, $value
 
+### Community 206 - "labelRaster.ts"
+Cohesion: 0.16
+Nodes (18): canRasterizeText(), fontFor(), isSupportedCodePoint(), layoutText(), measureTextDimensionsMm(), measureTextLayout(), measuringContext(), packCanvas() (+10 more)
+
+### Community 210 - "persist_design_system"
+Cohesion: 0.14
+Nodes (15): _detect_page_type(), format_master_md(), format_page_override_md(), _generate_intelligent_overrides(), persist_design_system(), Path, Format design system as MASTER.md with hierarchical override logic., Format a page-specific override file with intelligent AI-generated content. (+7 more)
+
+### Community 212 - "check-zxing-wasm.mjs"
+Cohesion: 0.18
+Nodes (8): barcodeDetectorDir, barcodeDetectorPkg, nestedZxingDir, nestedZxingPkg, projectRoot, topLevelZxingDir, topLevelZxingPkg, wasmPath
+
+### Community 213 - "code128.ts"
+Cohesion: 0.31
+Nodes (8): BarcodeSVG(), BarcodeSVGProps, CODE128_PATTERNS, CODE128_QUIET_MODULES, Code128BarRect, code128BarRects(), Code128Element, code128Elements()
+
+### Community 214 - "CashierSalesHistory.tsx"
+Cohesion: 0.16
+Nodes (17): CashierSalesHistory(), CashierSalesHistoryProps, DatePreset, PaymentFilter, SortOption, StatusFilter, mockBusinessProfile, mockSales (+9 more)
+
+### Community 215 - "tax.ts"
+Cohesion: 0.43
+Nodes (5): calculateTax(), formatTaxLabel(), TaxCalculationParams, TaxCalculationResult, toggleTax()
+
+### Community 216 - "padding-y"
+Cohesion: 0.67
+Nodes (4): padding-y, padding-y, $type, $value
+
+### Community 217 - "xl"
+Cohesion: 0.67
+Nodes (4): xl, xl, $type, $value
+
+### Community 218 - "destructive"
+Cohesion: 0.67
+Nodes (3): destructive, $type, $value
+
+### Community 225 - "PrinterSettings.tsx"
+Cohesion: 0.40
+Nodes (4): loadAssignedName(), PrinterRole, PrinterSettingsProps, saveAssignedName()
+
+### Community 226 - "16"
+Cohesion: 0.67
+Nodes (3): $type, $value, 16
+
+### Community 227 - "1"
+Cohesion: 0.67
+Nodes (3): $type, $value, 1
+
+### Community 228 - "3"
+Cohesion: 0.67
+Nodes (3): $type, $value, 3
+
+### Community 229 - "8"
+Cohesion: 0.67
+Nodes (3): $type, $value, 8
+
 ## Knowledge Gaps
-- **1188 isolated node(s):** `fs`, `path`, `fs`, `path`, `fs` (+1183 more)
-  These have ≤1 connection - possible missing edges or undocumented components.
-- **51 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **1233 isolated node(s):** `fs`, `path`, `fs`, `path`, `fs` (+1228 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1647 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **53 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `DesignSystemGenerator` connect `DesignSystemGenerator` to `search`, `detect_domain`, `.generate`, `_palette_is_dark`, `BM25`, `read_rows`, `generate_design_system`, `_select_palette_for_mode`, `BM25`, `design_system.py`?**
-  _High betweenness centrality (0.011) - this node is a cross-community bridge._
-- **Why does `search()` connect `search` to `validate_data.py`, `detect_domain`, `.generate`, `BM25`, `test_text_layout_resilience.py`, `scripts/core.py`, `generate_design_system`, `_row_identities`, `BM25`, `design_system.py`?**
+- **Why does `search()` connect `search` to `validate_data.py`, `detect_domain`, `.generate`, `persist_design_system`, `BM25`, `test_text_layout_resilience.py`, `scripts/core.py`, `generate_design_system`, `_row_identities`, `design_system.py`?**
   _High betweenness centrality (0.009) - this node is a cross-community bridge._
-- **Why does `primitive` connect `primitive` to `shadow`, `gray`, `fontSize`, `spacing`, `radius`, `design-tokens-starter.json`?**
+- **Why does `primitive` connect `radius` to `gray`, `fontSize`, `duration`, `spacing`, `design-tokens-starter.json`?**
   _High betweenness centrality (0.007) - this node is a cross-community bridge._
+- **Why does `DesignSystemGenerator` connect `DesignSystemGenerator` to `.generate`, `_palette_is_dark`, `BM25`, `read_rows`, `generate_design_system`, `_select_palette_for_mode`, `design_system.py`?**
+  _High betweenness centrality (0.005) - this node is a cross-community bridge._
 - **Are the 2 inferred relationships involving `TailwindConfigGenerator` (e.g. with `TestGeneratedConfigIsValidJs` and `TestTailwindConfigGenerator`) actually correct?**
   _`TailwindConfigGenerator` has 2 INFERRED edges - model-reasoned connections that need verification._
-- **Are the 16 inferred relationships involving `DesignSystemGenerator` (e.g. with `TestBm25CoreBehavior` and `TestDiagnosticsContracts`) actually correct?**
-  _`DesignSystemGenerator` has 16 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `fs`, `path`, `fs` to the rest of the system?**
-  _1188 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _1233 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `validate_data.py` be split into smaller, more focused modules?**
   _Cohesion score 0.0780399274047187 - nodes in this community are weakly interconnected._
+- **Should `gray` be split into smaller, more focused modules?**
+  _Cohesion score 0.05370101596516691 - nodes in this community are weakly interconnected._
